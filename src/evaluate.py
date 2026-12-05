@@ -1,0 +1,54 @@
+import argparse
+
+from config import (
+    DATASET_YAML,
+    RESULTS_DIR,
+    MODELS,
+    DEFAULT_TRAIN_SEED,
+    IMAGE_SIZE,
+    BATCH_SIZE,
+    NUM_WORKERS,
+)
+from utils import get_device, load_model
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Evaluate a license plate detector")
+    parser.add_argument("--model", choices=MODELS, required=True)
+    parser.add_argument("--seed", type=int, default=DEFAULT_TRAIN_SEED)
+    parser.add_argument("--imgsz", type=int, default=IMAGE_SIZE)
+    parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
+    parser.add_argument("--workers", type=int, default=NUM_WORKERS)
+    parser.add_argument("--split", choices=["val", "test"], required=True)
+    parser.add_argument("--device", default=str(get_device()))
+    parser.add_argument("--weights", default=None)
+    args = parser.parse_args()
+
+    run_name = f"{args.model}_{args.imgsz}_seed{args.seed}"
+    run_dir = RESULTS_DIR / "detection" / run_name
+
+    weights = args.weights or run_dir / "weights" / "best.pt"
+    model = load_model(args.model, weights)
+
+    metrics = model.val(
+        data=str(DATASET_YAML),
+        split=args.split,
+        imgsz=args.imgsz,
+        batch=args.batch_size,
+        workers=args.workers,
+        device=args.device,
+        project=str(run_dir),
+        name=f"eval_{args.split}",
+        plots=True,
+    )
+
+    print(f"\nModel: {args.model}")
+    print(f"Split: {args.split}")
+    print(f"Precision:    {metrics.box.mp:.4f}")
+    print(f"Recall:       {metrics.box.mr:.4f}")
+    print(f"mAP@0.5:      {metrics.box.map50:.4f}")
+    print(f"mAP@0.5:0.95: {metrics.box.map:.4f}")
+
+
+if __name__ == "__main__":
+    main()
