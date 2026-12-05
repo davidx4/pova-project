@@ -4,3 +4,4 @@ ultralytics
 numpy
 Pillow
 PyYAML
+tqdm

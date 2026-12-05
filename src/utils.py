@@ -21,8 +21,6 @@ def set_seed(seed):
 
 def load_model(model_type, weights=None):
     weights = str(weights) if weights else f"{model_type}.pt"
-
     if model_type.startswith("rtdetr"):
         return RTDETR(weights)
-
     return YOLO(weights)

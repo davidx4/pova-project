@@ -41,6 +41,9 @@ def main():
         seed=args.seed,
         project=str(RESULTS_DIR / "detection"),
         name=f"{args.model}_{args.imgsz}_seed{args.seed}",
+        pretrained=True,
+        deterministic=True,
+        optimizer="auto",
         fliplr=0.0,
     )
 
