@@ -24,6 +24,8 @@ def main():
     parser.add_argument("--patience", type=int, default=EARLY_STOPPING_PATIENCE)
     parser.add_argument("--workers", type=int, default=NUM_WORKERS)
     parser.add_argument("--device", default=str(get_device()))
+    parser.add_argument("--optimizer", default="auto")
+    parser.add_argument("--lr", type=float, default=0.01)
     args = parser.parse_args()
 
     set_seed(args.seed)
@@ -43,7 +45,8 @@ def main():
         name=f"{args.model}_{args.imgsz}_seed{args.seed}",
         pretrained=True,
         deterministic=True,
-        optimizer="auto",
+        optimizer=args.optimizer,
+        lr0=args.lr,
         fliplr=0.0,
     )
 
