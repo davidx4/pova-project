@@ -8,6 +8,7 @@ RESULTS_DIR = BASE_DIR / "results"
 
 DATASET_ZIP = RAW_DIR / "tbFcZE-RodoSol-ALPR.zip"
 DATASET_YAML = DETECTION_DIR / "dataset.yaml"
+ANNOTATIONS_CSV = DETECTION_DIR / "annotations.csv"
 
 # Reproducibility
 DEFAULT_TRAIN_SEED = 83

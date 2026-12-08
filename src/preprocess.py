@@ -1,4 +1,5 @@
 import argparse
+import csv
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -6,6 +7,7 @@ import yaml
 from tqdm import tqdm
 
 from config import (
+    ANNOTATIONS_CSV,
     DATASET_ZIP,
     DETECTION_DIR,
     DATASET_YAML,
@@ -20,7 +22,28 @@ SPLIT_MAP = {
 }
 
 
-def convert_annotation(annotation, width, height):
+IMAGE_WIDTH = 1280
+IMAGE_HEIGHT = 720
+
+CSV_COLUMNS = [
+    "split",
+    "name",
+    "image",
+    "source",
+    "type",
+    "layout",
+    "plate",
+    "x_min",
+    "y_min",
+    "x_max",
+    "y_max",
+    "width",
+    "height",
+    "corners",
+]
+
+
+def parse_annotation(annotation):
     fields = dict(
         line.split(": ", 1)
         for line in annotation.strip().splitlines()
@@ -31,6 +54,10 @@ def convert_annotation(annotation, width, height):
         for point in fields["corners"].split()
     ]
 
+    return fields, corners
+
+
+def get_bbox(corners, width, height):
     xs, ys = zip(*corners)
 
     x_min = max(0, min(xs))
@@ -40,6 +67,12 @@ def convert_annotation(annotation, width, height):
 
     if x_min >= x_max or y_min >= y_max:
         raise ValueError(f"Invalid bounding box: {corners}")
+
+    return x_min, y_min, x_max, y_max
+
+
+def convert_annotation(bbox, width, height):
+    x_min, y_min, x_max, y_max = bbox
 
     x_center = (x_min + x_max) / (2 * width)
     y_center = (y_min + y_max) / (2 * height)
@@ -61,12 +94,16 @@ def create_dataset_yaml():
     DATASET_YAML.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
-def preprocess(zip_path):
-    for split in SPLITS:
-        (DETECTION_DIR / "images" / split).mkdir(parents=True, exist_ok=True)
-        (DETECTION_DIR / "labels" / split).mkdir(parents=True, exist_ok=True)
+def preprocess(zip_path, annotations_only=False):
+    DETECTION_DIR.mkdir(parents=True, exist_ok=True)
+
+    if not annotations_only:
+        for split in SPLITS:
+            (DETECTION_DIR / "images" / split).mkdir(parents=True, exist_ok=True)
+            (DETECTION_DIR / "labels" / split).mkdir(parents=True, exist_ok=True)
 
     counts = dict.fromkeys(SPLITS, 0)
+    rows = []
 
     with ZipFile(zip_path) as archive:
         split_file = next(
@@ -89,35 +126,69 @@ def preprocess(zip_path):
 
             name = f"{image_path.parent.name}_{image_path.stem}"
 
-            image = archive.read(image_path.as_posix())
             annotation = archive.read(annotation_path.as_posix()).decode()
 
-            label = convert_annotation(annotation, 1280, 720)
+            fields, corners = parse_annotation(annotation)
+            bbox = get_bbox(corners, IMAGE_WIDTH, IMAGE_HEIGHT)
 
-            image_output = (DETECTION_DIR / "images" / split / f"{name}.jpg")
-            label_output = (DETECTION_DIR / "labels" / split / f"{name}.txt")
+            if not annotations_only:
+                image = archive.read(image_path.as_posix())
+                label = convert_annotation(bbox, IMAGE_WIDTH, IMAGE_HEIGHT)
 
-            image_output.write_bytes(image)
-            label_output.write_text(label)
+                image_output = (DETECTION_DIR / "images" / split / f"{name}.jpg")
+                label_output = (DETECTION_DIR / "labels" / split / f"{name}.txt")
+
+                image_output.write_bytes(image)
+                label_output.write_text(label)
+
+            rows.append({
+                "split": split,
+                "name": name,
+                "image": f"images/{split}/{name}.jpg",
+                "source": Path(relative_path).as_posix(),
+                "type": fields.get("type", ""),
+                "layout": fields.get("layout", ""),
+                "plate": fields.get("plate", ""),
+                "x_min": bbox[0],
+                "y_min": bbox[1],
+                "x_max": bbox[2],
+                "y_max": bbox[3],
+                "width": IMAGE_WIDTH,
+                "height": IMAGE_HEIGHT,
+                "corners": fields["corners"],
+            })
 
             counts[split] += 1
 
-    create_dataset_yaml()
+    with open(ANNOTATIONS_CSV, "w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=CSV_COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+    if not annotations_only:
+        create_dataset_yaml()
 
     print("\nDataset prepared:")
     for split, count in counts.items():
         print(f"  {split}: {count}")
 
     print(f"  Total: {sum(counts.values())}")
-    print(f"\nDataset YAML: {DATASET_YAML}")
+    if not annotations_only:
+        print(f"\nDataset YAML: {DATASET_YAML}")
+    print(f"Annotations CSV: {ANNOTATIONS_CSV}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Prepare RodoSol-ALPR for license plate detection")
     parser.add_argument("--zip", type=Path, default=DATASET_ZIP)
+    parser.add_argument(
+        "--annotations-only",
+        action="store_true",
+        help="Only (re)create annotations.csv; do not write images, labels or dataset.yaml",
+    )
     args = parser.parse_args()
 
-    preprocess(args.zip)
+    preprocess(args.zip, annotations_only=args.annotations_only)
 
 
 if __name__ == "__main__":
