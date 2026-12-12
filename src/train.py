@@ -17,6 +17,7 @@ from utils import get_device, set_seed, load_model
 def main():
     parser = argparse.ArgumentParser(description="Train a license plate detector")
     parser.add_argument("--model", choices=MODELS, required=True)
+    parser.add_argument("--data", default=str(DATASET_YAML))
     parser.add_argument("--seed", type=int, default=DEFAULT_TRAIN_SEED)
     parser.add_argument("--epochs", type=int, default=MAX_EPOCHS)
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
@@ -25,15 +26,16 @@ def main():
     parser.add_argument("--workers", type=int, default=NUM_WORKERS)
     parser.add_argument("--device", default=str(get_device()))
     parser.add_argument("--optimizer", default="auto")
-    parser.add_argument("--lr", type=float, default=0.01)
+    parser.add_argument("--lr", type=float, default=None)
+    parser.add_argument("--amp", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
 
     set_seed(args.seed)
 
     model = load_model(args.model)
 
-    model.train(
-        data=str(DATASET_YAML),
+    train_kwargs = dict(
+        data=args.data,
         epochs=args.epochs,
         batch=args.batch_size,
         imgsz=args.imgsz,
@@ -46,9 +48,13 @@ def main():
         pretrained=True,
         deterministic=True,
         optimizer=args.optimizer,
-        lr0=args.lr,
+        amp=args.amp,
         fliplr=0.0,
     )
+    if args.lr is not None:
+        train_kwargs["lr0"] = args.lr
+
+    model.train(**train_kwargs)
 
 
 if __name__ == "__main__":
