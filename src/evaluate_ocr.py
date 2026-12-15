@@ -1,0 +1,87 @@
+import argparse
+import csv
+import json
+
+import torch
+from torch.utils.data import DataLoader
+
+from config import (
+    DEFAULT_TRAIN_SEED,
+    NUM_WORKERS,
+    OCR_BATCH_SIZE,
+    OCR_DIR,
+    OCR_MAX_TARGET_LENGTH,
+    OCR_MODEL_NAME,
+    OCR_NUM_BEAMS,
+    RESULTS_DIR,
+)
+from dataset_ocr import OCRDataset
+from ocr_utils import compute_metrics, evaluate_loader, load_ocr_model
+
+
+def group_metrics(rows, key):
+    groups = {}
+    for row in rows:
+        groups.setdefault(row[key], []).append(row)
+    return {
+        name: compute_metrics([r["text"] for r in items], [r["prediction"] for r in items])
+        for name, items in sorted(groups.items())
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Evaluate a fine-tuned TrOCR model on ground-truth crops")
+    parser.add_argument("--split", choices=["val", "test"], required=True)
+    parser.add_argument("--run-name", default=None)
+    parser.add_argument("--weights", default=None, help="folder of a saved model (default: <run>/best)")
+    parser.add_argument("--data-dir", default=str(OCR_DIR))
+    parser.add_argument("--seed", type=int, default=DEFAULT_TRAIN_SEED)
+    parser.add_argument("--batch-size", type=int, default=OCR_BATCH_SIZE)
+    parser.add_argument("--workers", type=int, default=NUM_WORKERS)
+    parser.add_argument("--num-beams", type=int, default=OCR_NUM_BEAMS)
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    args = parser.parse_args()
+
+    device = torch.device(args.device)
+    run_name = args.run_name or f"{OCR_MODEL_NAME.split('/')[-1]}_seed{args.seed}"
+    run_dir = RESULTS_DIR / "ocr" / run_name
+    weights = args.weights or run_dir / "best"
+
+    processor, model = load_ocr_model(str(weights), device)
+
+    dataset = OCRDataset(args.split, processor, augment=False, data_dir=args.data_dir, limit=args.limit)
+    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False, num_workers=args.workers)
+
+    rows, overall = evaluate_loader(model, processor, loader, device, OCR_MAX_TARGET_LENGTH, args.num_beams)
+
+    predictions_path = run_dir / f"predictions_{args.split}.csv"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with open(predictions_path, "w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=["image", "type", "layout", "text", "prediction", "correct"],
+                                lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({**row, "correct": int(row["text"] == row["prediction"])})
+
+    results = {
+        "split": args.split,
+        "weights": str(weights),
+        "overall": overall,
+        "by_type": group_metrics(rows, "type"),
+        "by_layout": group_metrics(rows, "layout"),
+    }
+    (run_dir / f"metrics_{args.split}.json").write_text(json.dumps(results, indent=2))
+
+    print(f"\nSplit: {args.split}   Samples: {overall['samples']}")
+    print(f"Exact match: {overall['exact_match']:.4f}")
+    print(f"CER:         {overall['cer']:.4f}")
+    for title, key in (("Vehicle type", "by_type"), ("Plate layout", "by_layout")):
+        print(f"\n{title}:")
+        for name, values in results[key].items():
+            print(f"  {name:12s} n={values['samples']:5d}  exact {values['exact_match']:.4f}  CER {values['cer']:.4f}")
+    print(f"\nPredictions: {predictions_path}")
+
+
+if __name__ == "__main__":
+    main()

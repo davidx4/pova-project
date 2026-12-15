@@ -37,3 +37,11 @@ NUM_WORKERS = 4
 # Used both for the ground-truth crops (preprocess_ocr.py) and, later, for the crops
 # made from predicted boxes (evaluate_pipeline.py), so that OCR sees the same kind of input.
 OCR_CROP_PADDING = 0.1
+
+# OCR (TrOCR)
+OCR_MODEL_NAME = "microsoft/trocr-small-printed"
+OCR_BATCH_SIZE = 32
+OCR_EPOCHS = 10
+OCR_LEARNING_RATE = 5e-5
+OCR_MAX_TARGET_LENGTH = 16  # token length of the target text (plates have 7 characters)
+OCR_NUM_BEAMS = 4
