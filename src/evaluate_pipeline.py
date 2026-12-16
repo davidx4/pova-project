@@ -165,16 +165,17 @@ def main():
     paths = [DETECTION_DIR / r["image"] for r in annotations]
     print(f"{len(paths)} images ({args.split}), detector {label}, OCR {ocr_name}")
 
-    # ---- Pass 1: detection (batch 1) and cropping --------------------------------
+    # ---- Pass 1: detection (one image at a time) and cropping ---------------------
+    # Note: the detector is called once per image with a single path. Passing a long
+    # list of paths makes Ultralytics decode all the images into memory first.
     rows, crops, crop_index, det_times = [], [], [], []
-    results = detector.predict(
-        source=[str(p) for p in paths], stream=True, imgsz=args.imgsz, conf=args.conf,
-        max_det=10, batch=1, device=str(device), verbose=False,
-    )
 
-    for i, result in enumerate(results):
-        ann = annotations[i]
-        assert Path(result.path).name == Path(ann["image"]).name, "result order does not match the input"
+    for i, ann in enumerate(annotations):
+        result = detector.predict(
+            source=str(paths[i]), imgsz=args.imgsz, conf=args.conf,
+            max_det=10, device=str(device), verbose=False,
+        )[0]
+        assert Path(result.path).name == Path(ann["image"]).name, "result does not match the input"
 
         speed = result.speed
         det_ms = speed["preprocess"] + speed["inference"] + speed["postprocess"]
