@@ -1,0 +1,7 @@
+# label  detector  weights  imgsz  splits
+# Copy to eval_list.txt and edit. Use 'test' only for the models chosen on validation.
+rtdetr-l-640  rtdetr-l  results/detection/rtdetr-l_640_seed83_lr1e-4_b16/weights/best.pt  640  val,test
+rtdetr-x-640  rtdetr-x  results/detection/rtdetr-x_640_seed83_lr1e-4_b16/weights/best.pt  640  val,test
+rtdetr-l-960  rtdetr-l  results/detection/rtdetr-l_960_seed83_lr1e-4_b16/weights/best.pt  960  val
+# yolo11s-640  yolo11s  results/detection/yolo11s_640_seed83_lr1e-4_b16/weights/best.pt  640  val,test
+# yolo11m-640  yolo11m  results/detection/yolo11m_640_seed83_lr1e-4_b16/weights/best.pt  640  val,test
