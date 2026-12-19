@@ -10,6 +10,14 @@
 #   cp eval_list.example.txt eval_list.txt     # then edit it
 #   qsub job_eval.sh
 #   qsub -v OCR_RUN=trocr-base_10ep,LIST=/path/to/list.txt job_eval.sh
+# Optional variables:
+#   OCR_RUN    TrOCR run in results/ocr (default trocr-base_10ep)
+#   LIST       list file (default <project>/eval_list.txt)
+#   OCR_BATCH  OCR batch size for the pipeline (default: the script default, 32; 1 = latency per image)
+#   LIMIT      only the first N images of each split (quick timing runs)
+#   TAG        suffix added to the label, so logs/results of a second run do not overwrite the first
+#              Example (timing with batch 1, same GPU for all detectors):
+#              qsub -v LIST=$PWD/eval_list_val.txt,OCR_BATCH=1,LIMIT=1000,TAG=_b1 job_eval.sh
 #
 # eval_list.txt: one detector per line, fields separated by spaces:
 #   label  detector  weights  imgsz  splits
@@ -27,6 +35,10 @@ PROJECT=${PROJECT:-${PBS_O_WORKDIR:-/storage/praha1/home/s_montesu/POVa/project}
 PYTHON=${PYTHON:-$PROJECT/.venv/bin/python}
 OCR_RUN=${OCR_RUN:-trocr-base_10ep}
 LIST=${LIST:-$PROJECT/eval_list.txt}
+TAG=${TAG:-}
+EXTRA_PIPE=""
+[ -n "$OCR_BATCH" ] && EXTRA_PIPE="$EXTRA_PIPE --ocr-batch-size $OCR_BATCH"
+[ -n "$LIMIT" ]     && EXTRA_PIPE="$EXTRA_PIPE --limit $LIMIT"
 
 [ -f "$LIST" ] || { echo "List file not found: $LIST"; exit 1; }
 
@@ -40,27 +52,28 @@ cd "$PROJECT/src" || exit 1
 echo "Job started: $(date)"
 echo "Node: $(hostname)"
 nvidia-smi --query-gpu=name,memory.total --format=csv 2>/dev/null
-echo "OCR run: $OCR_RUN   List: $LIST"
+echo "OCR run: $OCR_RUN   List: $LIST   Tag: ${TAG:-none}   Extra pipeline args:${EXTRA_PIPE:- none}"
 
 while read -r label detector weights imgsz splits; do
   case "$label" in ""|\#*) continue;; esac
   case "$weights" in /*) W="$weights";; *) W="$PROJECT/$weights";; esac
   RUN_DIR=$(dirname "$(dirname "$W")")
+  L="${label}${TAG}"
   echo
-  echo "=== $label  ($detector, imgsz $imgsz, splits $splits)"
+  echo "=== $L  ($detector, imgsz $imgsz, splits $splits)"
   [ -f "$W" ] || { echo "  weights not found: $W (skipped)"; continue; }
 
   IFS=',' read -ra SPLIT_LIST <<< "$splits"
   for split in "${SPLIT_LIST[@]}"; do
     echo "  [$(date +%H:%M:%S)] pipeline $split"
     "$PYTHON" -u evaluate_pipeline.py --detector "$detector" --detector-weights "$W" \
-      --imgsz "$imgsz" --label "$label" --ocr-run "$OCR_RUN" --split "$split" \
-      > "$PROJECT/results/pipeline/log_${label}_${split}.txt" 2>&1 < /dev/null \
+      --imgsz "$imgsz" --label "$L" --ocr-run "$OCR_RUN" --split "$split" $EXTRA_PIPE \
+      > "$PROJECT/results/pipeline/log_${L}_${split}.txt" 2>&1 < /dev/null \
       || echo "  pipeline $split FAILED (see the log)"
 
     echo "  [$(date +%H:%M:%S)] evaluate.py $split"
     "$PYTHON" -u evaluate.py --model "$detector" --imgsz "$imgsz" --split "$split" --weights "$W" \
-      > "$PROJECT/results/detection/log_${label}_${split}.txt" 2>&1 < /dev/null \
+      > "$PROJECT/results/detection/log_${L}_${split}.txt" 2>&1 < /dev/null \
       || echo "  evaluate.py $split FAILED (see the log)"
 
     # evaluate.py writes to results/detection/<model>_<imgsz>_seed83/eval_<split>:
@@ -79,9 +92,9 @@ while read -r label detector weights imgsz splits; do
   case "$label" in ""|\#*) continue;; esac
   IFS=',' read -ra SPLIT_LIST <<< "$splits"
   for split in "${SPLIT_LIST[@]}"; do
-    P="$PROJECT/results/pipeline/log_${label}_${split}.txt"
-    D="$PROJECT/results/detection/log_${label}_${split}.txt"
-    echo "--- $label | $split"
+    P="$PROJECT/results/pipeline/log_${label}${TAG}_${split}.txt"
+    D="$PROJECT/results/detection/log_${label}${TAG}_${split}.txt"
+    echo "--- ${label}${TAG} | $split"
     [ -f "$P" ] && tr '\r' '\n' < "$P" | grep -E "^End-to-end|^Outcomes|^Time per image"
     [ -f "$D" ] && tr '\r' '\n' < "$D" | grep -E "^mAP@0.5:0.95|^Speed"
   done
