@@ -1,9 +1,12 @@
 torch
 torchvision
-ultralytics
+ultralytics==8.4.228
 numpy
 Pillow
 PyYAML
 tqdm
 transformers
 sentencepiece
+matplotlib
+tiktoken
+protobuf

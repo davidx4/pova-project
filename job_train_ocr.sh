@@ -5,8 +5,8 @@
 #PBS -j oe
 
 # Usage (from the project root, on a frontend):
-#   qsub job_ocr.sh
-#   qsub -v MODEL_NAME=microsoft/trocr-base-printed,EPOCHS=10,LR=3e-5,BATCH=16 job_ocr.sh
+#   qsub job_train_ocr.sh
+#   qsub -v MODEL_NAME=microsoft/trocr-base-printed,EPOCHS=10,LR=3e-5,BATCH=16 job_train_ocr.sh
 # Optional variables: MODEL_NAME, RUN_NAME, EPOCHS, BATCH, LR, PATIENCE, WORKERS, LIMIT, PROJECT.
 # Anything not given falls back to the defaults in src/config.py and src/train_ocr.py.
 # Output log: pova_ocr.o<jobid> in the directory where you ran qsub.
@@ -14,7 +14,9 @@
 # The OCR crops (data/ocr) are copied to the node's local scratch first. The Hugging Face
 # model cache lives in <project>/.cache/huggingface, so the model is downloaded only once.
 
-PROJECT=${PROJECT:-${PBS_O_WORKDIR:-/storage/praha1/home/s_montesu/POVa/project}}
+set -e
+
+PROJECT="${PROJECT:-${PBS_O_WORKDIR:?Submit the job from the project root}}"
 
 EXTRA_ARGS=""
 [ -n "$MODEL_NAME" ] && EXTRA_ARGS="$EXTRA_ARGS --model-name $MODEL_NAME"

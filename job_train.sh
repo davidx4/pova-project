@@ -20,9 +20,11 @@
 # and a dataset.yaml pointing to the copy is generated there. Results are written to
 # <project>/results/detection (network storage), so they survive the job.
 
+set -e
+
 # Project root: -v PROJECT=..., else the directory where qsub was run.
-PROJECT=${PROJECT:-${PBS_O_WORKDIR:-/storage/praha1/home/s_montesu/POVa/project}}
-MODEL=${MODEL:-rtdetr-l}
+PROJECT="${PROJECT:-${PBS_O_WORKDIR:?Submit the job from the project root}}"
+MODEL="${MODEL:?Specify MODEL using qsub -v MODEL=...}"
 
 EXTRA_ARGS=""
 [ -n "$EPOCHS" ]     && EXTRA_ARGS="$EXTRA_ARGS --epochs $EPOCHS"

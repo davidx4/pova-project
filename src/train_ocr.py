@@ -105,7 +105,8 @@ def main():
             csv.writer(file).writerow([epoch, f"{train_loss:.5f}", f"{metrics['exact_match']:.5f}",
                                        f"{metrics['cer']:.5f}", f"{seconds:.0f}"])
 
-        improved = (metrics["cer"], -metrics["exact_match"]) < (best["cer"], -best["exact_match"])
+        #improved = (metrics["cer"], -metrics["exact_match"]) < (best["cer"], -best["exact_match"])
+        improved = (metrics["exact_match"], -metrics["cer"]) > (best["exact_match"], -best["cer"])
         if improved:
             best = {"cer": metrics["cer"], "exact_match": metrics["exact_match"], "epoch": epoch}
             epochs_without_improvement = 0

@@ -30,11 +30,9 @@ from collections import Counter
 from pathlib import Path
 
 from config import (
-    ANNOTATIONS_CSV,
     DETECTION_DIR,
     IMAGE_SIZE,
     MODELS,
-    OCR_BATCH_SIZE,
     OCR_CROP_PADDING,
     OCR_MAX_TARGET_LENGTH,
     OCR_NUM_BEAMS,
@@ -115,8 +113,8 @@ def mean_without_warmup(values, skip):
 # Main
 # ----------------------------------------------------------------------------------
 
-def load_annotations(split, limit):
-    with open(ANNOTATIONS_CSV, newline="", encoding="utf-8") as file:
+def load_annotations(split, limit, data_dir):
+    with open(data_dir / "annotations.csv", newline="", encoding="utf-8") as file:
         rows = [r for r in csv.DictReader(file) if r["split"] == split]
     return rows[:limit] if limit else rows
 
@@ -132,10 +130,11 @@ def main():
     parser.add_argument("--imgsz", type=int, default=IMAGE_SIZE)
     parser.add_argument("--conf", type=float, default=0.25, help="detector confidence threshold")
     parser.add_argument("--padding", type=float, default=OCR_CROP_PADDING)
-    parser.add_argument("--ocr-batch-size", type=int, default=OCR_BATCH_SIZE)
+    parser.add_argument("--ocr-batch-size", type=int, default=1)
     parser.add_argument("--num-beams", type=int, default=OCR_NUM_BEAMS)
     parser.add_argument("--limit", type=int, default=None, help="only the first N images (quick test)")
     parser.add_argument("--device", default=None)
+    parser.add_argument("--data-dir", type=Path, default=DETECTION_DIR)
     args = parser.parse_args()
 
     if not args.ocr_run and not args.ocr_weights:
@@ -161,8 +160,8 @@ def main():
     processor, ocr_model = load_ocr_model(ocr_weights, device)
     ocr_model.eval()
 
-    annotations = load_annotations(args.split, args.limit)
-    paths = [DETECTION_DIR / r["image"] for r in annotations]
+    annotations = load_annotations(args.split, args.limit, args.data_dir)
+    paths = [args.data_dir / r["image"] for r in annotations]
     print(f"{len(paths)} images ({args.split}), detector {label}, OCR {ocr_name}")
 
     # ---- Pass 1: detection (one image at a time) and cropping ---------------------

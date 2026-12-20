@@ -1,6 +1,7 @@
 import argparse
 import csv
 import json
+import time
 
 import torch
 from torch.utils.data import DataLoader
@@ -28,6 +29,41 @@ def group_metrics(rows, key):
         for name, items in sorted(groups.items())
     }
 
+def measure_inference(model, loader, device, num_beams):
+    model.eval()
+    warmup = 10
+    total_time = 0.0
+    samples = 0
+
+    with torch.inference_mode():
+        for i, batch in enumerate(loader):
+            pixel_values = batch["pixel_values"].to(device)
+
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+
+            start = time.perf_counter()
+
+            model.generate(
+                pixel_values,
+                max_length=OCR_MAX_TARGET_LENGTH,
+                num_beams=num_beams,
+                early_stopping=True,
+            )
+
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+
+            elapsed = time.perf_counter() - start
+
+            if i >= warmup:
+                total_time += elapsed
+                samples += pixel_values.shape[0]
+
+    if samples == 0:
+        raise ValueError("Not enough samples after warm-up")
+
+    return total_time * 1000 / samples, samples
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate a fine-tuned TrOCR model on ground-truth crops")
@@ -41,6 +77,7 @@ def main():
     parser.add_argument("--num-beams", type=int, default=OCR_NUM_BEAMS)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--timing-only", action="store_true")
     args = parser.parse_args()
 
     device = torch.device(args.device)
@@ -52,6 +89,26 @@ def main():
 
     dataset = OCRDataset(args.split, processor, augment=False, data_dir=args.data_dir, limit=args.limit)
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False, num_workers=args.workers)
+
+    if args.timing_only:
+        inference_ms, samples = measure_inference(model, loader, device, args.num_beams)
+
+        results = {
+            "split": args.split,
+            "weights": str(weights),
+            "samples": samples,
+            "batch_size": args.batch_size,
+            "num_beams": args.num_beams,
+            "inference_ms": inference_ms,
+            "gpu": torch.cuda.get_device_name(device)
+                if device.type == "cuda" else "cpu",
+        }
+
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / f"timing_{args.split}.json").write_text(json.dumps(results, indent=2))
+
+        print(f"Inference time: {inference_ms:.3f} ms/image")
+        return
 
     rows, overall = evaluate_loader(model, processor, loader, device, OCR_MAX_TARGET_LENGTH, args.num_beams)
 

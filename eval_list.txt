@@ -1,0 +1,9 @@
+# label detector weights imgsz splits
+yolo11s-640 yolo11s results/detection/yolo11s_640_seed83/weights/best.pt 640 test
+yolo11s-960 yolo11s results/detection/yolo11s_960_seed83/weights/best.pt 960 test
+yolo11m-640 yolo11m results/detection/yolo11m_640_seed83/weights/best.pt 640 test
+yolo11m-960 yolo11m results/detection/yolo11m_960_seed83/weights/best.pt 960 test
+rtdetr-l-640 rtdetr-l results/detection/rtdetr-l_640_seed83/weights/best.pt 640 test
+rtdetr-l-960 rtdetr-l results/detection/rtdetr-l_960_seed83/weights/best.pt 960 test
+rtdetr-x-640 rtdetr-x results/detection/rtdetr-x_640_seed83/weights/best.pt 640 test
+rtdetr-x-960 rtdetr-x results/detection/rtdetr-x_960_seed83/weights/best.pt 960 test
