@@ -16,7 +16,7 @@
 #       weight decay, and standard augmentations) rely on Ultralytics defaults.
 # NOTE: When passing an explicit --optimizer (e.g. AdamW), always pass --lr too;
 #       otherwise Ultralytics falls back to its default lr0=0.01 (see job_train.sh).
-#       In the report's preliminary experiments, LR=2e-3 gave no improvement for
+#       In preliminary experiments, LR=2e-3 gave no improvement for
 #       YOLO11 and caused NaN losses (aborting at epoch 11) for RT-DETR-L at 640 px.
 #
 # Outputs are saved under results/detection/<model>_<imgsz>_seed<seed>.
@@ -44,18 +44,18 @@ def main():
     parser.add_argument("--data", default=str(DATASET_YAML))
     parser.add_argument("--seed", type=int, default=DEFAULT_TRAIN_SEED)
     parser.add_argument("--epochs", type=int, default=MAX_EPOCHS)
-    # Defaults to BATCH_SIZE (8) in config.py; final report runs passed --batch-size 16.
+    # Defaults to BATCH_SIZE (16) in config.py.
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
-    # Defaults to 640 px in config.py; final report runs evaluate 640 and 960 px.
+    # Defaults to IMAGE_SIZE (640 px) in config.py (final runs used 640 and 960 px).
     parser.add_argument("--imgsz", type=int, default=IMAGE_SIZE)
     parser.add_argument("--patience", type=int, default=EARLY_STOPPING_PATIENCE)
     parser.add_argument("--workers", type=int, default=NUM_WORKERS)
     # Calls get_device() at parser creation time, even if --device is passed explicitly.
     parser.add_argument("--device", default=str(get_device()))
-    # Use --optimizer AdamW together with --lr 0.0001 to match the final report runs.
+    # Example for final runs: --optimizer AdamW --lr 0.0001.
     parser.add_argument("--optimizer", default="auto")
     parser.add_argument("--lr", type=float, default=None)
-    # Mixed precision enabled by default; pass --no-amp to disable (matches report setup).
+    # Mixed precision enabled by default; pass --no-amp to disable.
     parser.add_argument("--amp", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
 

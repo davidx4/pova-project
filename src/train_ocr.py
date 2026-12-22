@@ -14,9 +14,8 @@
 #   - bf16 mixed precision (no GradScaler needed), seed 83
 #   - Beam search decoding at validation (4 beams, max 16 tokens)
 #
-# NOTE: Checkpoint selection and early stopping here track the lowest validation CER
-#       (with exact match breaking ties). The main used highest validation exact match
-#       as the primary criterion (with lower CER as tie-breaker).
+# NOTE: Checkpoint selection and early stopping track the highest validation exact match
+#       (with lowest validation CER breaking ties).
 #
 # Outputs saved under results/ocr/<run_name>/: best/, history.csv, summary.json.
 
@@ -102,7 +101,7 @@ def main():
     with open(history_path, "w", newline="") as file:
         csv.writer(file).writerow(["epoch", "train_loss", "val_exact_match", "val_cer", "seconds"])
 
-    # Track best checkpoint by (lowest CER, highest exact match).
+    # Track best checkpoint by (highest exact match, lowest CER).
     best = {"cer": float("inf"), "exact_match": 0.0, "epoch": 0}
     epochs_without_improvement = 0
 
@@ -160,3 +159,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    

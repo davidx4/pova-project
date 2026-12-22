@@ -8,8 +8,8 @@
 #
 # NOTE: Always pass --run-name when evaluating external --weights, otherwise outputs
 #       are written to the default results/ocr/<OCR_MODEL_NAME>_seed<seed>/ folder.
-# NOTE: This script reports accuracy and CER only; inference latencies in Table 4
-#       were measured separately.
+# NOTE: Use --timing-only to measure model.generate() latency (saving timing_<split>.json);
+#       by default it runs full evaluation and writes predictions and metrics.
 #
 # Outputs saved under results/ocr/<run_name>/:
 #   predictions_<split>.csv, metrics_<split>.json.
