@@ -1,8 +1,29 @@
+# Fine-tune a TrOCR model (trocr-small-printed or trocr-base-printed) end to end
+# on ground-truth license plate crops (10% margin per side).
+#
+# Usage examples:
+#   python train_ocr.py --model-name microsoft/trocr-small-printed \
+#       --run-name trocr-small_10ep --epochs 10 --batch-size 32 --lr 5e-5 --patience 3
+#   python train_ocr.py --model-name microsoft/trocr-base-printed \
+#       --run-name trocr-base_10ep --epochs 10 --batch-size 16 --lr 3e-5 --patience 10
+#
+# Training setup:
+#   - All encoder and decoder weights trainable; crops resized to 384x384 by processor
+#   - Target text padded to 16 tokens (padding masked with label -100)
+#   - AdamW (weight decay 0.01), linear schedule with 5% warm-up, grad clipping at 1.0
+#   - bf16 mixed precision (no GradScaler needed), seed 83
+#   - Beam search decoding at validation (4 beams, max 16 tokens)
+#
+# NOTE: Checkpoint selection and early stopping here track the lowest validation CER
+#       (with exact match breaking ties). The main used highest validation exact match
+#       as the primary criterion (with lower CER as tie-breaker).
+#
+# Outputs saved under results/ocr/<run_name>/: best/, history.csv, summary.json.
+
 import argparse
 import csv
 import json
 import time
-from pathlib import Path
 
 import torch
 from torch.utils.data import DataLoader
@@ -25,6 +46,7 @@ from dataset_ocr import OCRDataset
 from ocr_utils import evaluate_loader, load_ocr_model, set_seed
 
 
+# Parse CLI arguments, build datasets/loaders/optimizer, and run the training loop.
 def main():
     parser = argparse.ArgumentParser(description="Fine-tune TrOCR on license plate crops")
     parser.add_argument("--model-name", default=OCR_MODEL_NAME)
@@ -46,6 +68,7 @@ def main():
     set_seed(args.seed)
     device = torch.device(args.device)
 
+    # Default run name uses the Hugging Face model short name and seed.
     short_name = args.model_name.split("/")[-1]
     run_name = args.run_name or f"{short_name}_seed{args.seed}"
     run_dir = RESULTS_DIR / "ocr" / run_name
@@ -53,26 +76,33 @@ def main():
 
     processor, model = load_ocr_model(args.model_name, device)
 
+    # Apply light training augmentation only on the train split; validation is deterministic.
     train_set = OCRDataset("train", processor, augment=True, data_dir=args.data_dir, limit=args.limit)
     val_set = OCRDataset("val", processor, augment=False, data_dir=args.data_dir, limit=args.limit)
+    # drop_last=True loses no samples on the full 8,000-crop train split for batch 32 or 16
+    # (note: --limit smaller than batch_size would yield zero training batches).
     train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=True,
                               num_workers=args.workers, drop_last=True)
     val_loader = DataLoader(val_set, batch_size=args.batch_size, shuffle=False, num_workers=args.workers)
     print(f"Train: {len(train_set)}  Val: {len(val_set)}  Device: {device}")
 
+    # AdamW with linear decay and 5% linear warm-up over total optimizer steps.
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     total_steps = args.epochs * len(train_loader)
     scheduler = get_linear_schedule_with_warmup(
         optimizer, num_warmup_steps=int(0.05 * total_steps), num_training_steps=total_steps
     )
 
+    # Enable bf16 mixed precision on supported CUDA GPUs (bf16 does not need GradScaler).
     use_amp = device.type == "cuda" and not args.no_amp and torch.cuda.is_bf16_supported()
     print(f"bf16 mixed precision: {use_amp}")
 
+    # Initialize per-epoch training/validation log CSV.
     history_path = run_dir / "history.csv"
     with open(history_path, "w", newline="") as file:
         csv.writer(file).writerow(["epoch", "train_loss", "val_exact_match", "val_cer", "seconds"])
 
+    # Track best checkpoint by (lowest CER, highest exact match).
     best = {"cer": float("inf"), "exact_match": 0.0, "epoch": 0}
     epochs_without_improvement = 0
 
@@ -94,6 +124,7 @@ def main():
             optimizer.zero_grad()
             losses.append(loss.item())
 
+        # Evaluate on the validation split after each epoch with beam search decoding.
         _, metrics = evaluate_loader(model, processor, val_loader, device,
                                      OCR_MAX_TARGET_LENGTH, args.num_beams)
         train_loss = sum(losses) / len(losses)
@@ -105,7 +136,7 @@ def main():
             csv.writer(file).writerow([epoch, f"{train_loss:.5f}", f"{metrics['exact_match']:.5f}",
                                        f"{metrics['cer']:.5f}", f"{seconds:.0f}"])
 
-        #improved = (metrics["cer"], -metrics["exact_match"]) < (best["cer"], -best["exact_match"])
+        # Select checkpoint by highest validation exact match; lowest validation CER breaks ties.
         improved = (metrics["exact_match"], -metrics["cer"]) > (best["exact_match"], -best["cer"])
         if improved:
             best = {"cer": metrics["cer"], "exact_match": metrics["exact_match"], "epoch": epoch}
@@ -119,6 +150,7 @@ def main():
                 print(f"No improvement for {args.patience} epochs, stopping.")
                 break
 
+    # Save run metadata, CLI args, best validation metrics, and GPU name (queries device 0).
     summary = {"run_name": run_name, "args": vars(args), "best": best,
                "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))

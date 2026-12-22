@@ -1,3 +1,7 @@
+# PyTorch Dataset and training augmentations for cropped license plate images.
+# Expects <data_dir>/<split>.csv (written by preprocess_ocr.py) with columns:
+# image, text, layout, type (plus width, height).
+
 import csv
 from pathlib import Path
 
@@ -9,6 +13,8 @@ from torchvision import transforms
 from config import OCR_DIR, OCR_MAX_TARGET_LENGTH
 
 
+# Build the light photometric/geometric augmentation pipeline used during training
+# color jitter, small affine warp, and Gaussian blur with p=0.3.
 def build_augmentation():
     """Light augmentation for training only: plates are always roughly upright and
     centered, so only small geometric changes and photometric noise are used."""
@@ -19,6 +25,8 @@ def build_augmentation():
     ])
 
 
+# Loads plate crops and tokenizes target text for TrOCR fine-tuning or evaluation.
+# Each sample dict contains: pixel_values, labels, text, image, type, layout.
 class OCRDataset(Dataset):
     def __init__(self, split, processor, augment=False, data_dir=OCR_DIR,
                  max_length=OCR_MAX_TARGET_LENGTH, limit=None):
@@ -29,6 +37,7 @@ class OCRDataset(Dataset):
 
         with open(self.data_dir / f"{split}.csv", newline="", encoding="utf-8") as file:
             self.rows = list(csv.DictReader(file))
+        # Optional cap for quick smoke tests (note: limit=0 is treated as no limit).
         if limit:
             self.rows = self.rows[:limit]
 
@@ -38,12 +47,15 @@ class OCRDataset(Dataset):
     def __getitem__(self, index):
         row = self.rows[index]
 
+        # Open crop as RGB and apply training augmentations when enabled.
         image = Image.open(self.data_dir / row["image"]).convert("RGB")
         if self.transform is not None:
             image = self.transform(image)
 
+        # TrOCRProcessor resizes each crop to 384x384 pixels and normalizes it.
         pixel_values = self.processor(images=image, return_tensors="pt").pixel_values.squeeze(0)
 
+        # Tokenize target plate string and pad/truncate to max_length (16 tokens).
         tokenizer = self.processor.tokenizer
         label_ids = tokenizer(
             row["text"],

@@ -1,7 +1,6 @@
 import argparse
 import csv
 from collections import Counter
-from pathlib import Path
 
 from PIL import Image
 from tqdm import tqdm

@@ -26,7 +26,7 @@ MODELS = [
     "rtdetr-x",
 ]
 
-# Training
+# Detector training (defaults)
 IMAGE_SIZE = 640
 BATCH_SIZE = 16
 MAX_EPOCHS = 50
@@ -34,7 +34,7 @@ EARLY_STOPPING_PATIENCE = 20
 NUM_WORKERS = 4
 
 # OCR crops: margin added around the plate box (fraction of box width/height, per side).
-# Used both for the ground-truth crops (preprocess_ocr.py) and, later, for the crops
+# Used both for the ground-truth crops (preprocess_ocr.py) and for the crops
 # made from predicted boxes (evaluate_pipeline.py), so that OCR sees the same kind of input.
 OCR_CROP_PADDING = 0.1
 

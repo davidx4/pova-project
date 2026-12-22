@@ -1,3 +1,19 @@
+# Evaluate a TrOCR checkpoint (fine-tuned or pretrained) on ground-truth plate crops
+# from the val or test split, saving per-sample predictions and grouped metrics.
+#
+# Usage:
+#   python evaluate_ocr.py --split test --run-name trocr-base_10ep
+#   python evaluate_ocr.py --split test --run-name trocr-base-pretrained \
+#       --weights microsoft/trocr-base-printed
+#
+# NOTE: Always pass --run-name when evaluating external --weights, otherwise outputs
+#       are written to the default results/ocr/<OCR_MODEL_NAME>_seed<seed>/ folder.
+# NOTE: This script reports accuracy and CER only; inference latencies in Table 4
+#       were measured separately.
+#
+# Outputs saved under results/ocr/<run_name>/:
+#   predictions_<split>.csv, metrics_<split>.json.
+
 import argparse
 import csv
 import json
@@ -20,6 +36,8 @@ from dataset_ocr import OCRDataset
 from ocr_utils import compute_metrics, evaluate_loader, load_ocr_model
 
 
+# Partition prediction rows by a metadata column (e.g. "type" or "layout")
+# and compute exact match and CER for each group in sorted order.
 def group_metrics(rows, key):
     groups = {}
     for row in rows:
@@ -65,12 +83,14 @@ def measure_inference(model, loader, device, num_beams):
 
     return total_time * 1000 / samples, samples
 
+# Parse CLI arguments, run batched beam-search evaluation, and write CSV/JSON reports.
 def main():
     parser = argparse.ArgumentParser(description="Evaluate a fine-tuned TrOCR model on ground-truth crops")
     parser.add_argument("--split", choices=["val", "test"], required=True)
     parser.add_argument("--run-name", default=None)
     parser.add_argument("--weights", default=None, help="folder of a saved model (default: <run>/best)")
     parser.add_argument("--data-dir", default=str(OCR_DIR))
+    # Only used to compose the default run_name (evaluation does not call set_seed).
     parser.add_argument("--seed", type=int, default=DEFAULT_TRAIN_SEED)
     parser.add_argument("--batch-size", type=int, default=OCR_BATCH_SIZE)
     parser.add_argument("--workers", type=int, default=NUM_WORKERS)
@@ -87,6 +107,7 @@ def main():
 
     processor, model = load_ocr_model(str(weights), device)
 
+    # No augmentation during evaluation; beam search uses OCR_MAX_TARGET_LENGTH (16) and --num-beams (4).
     dataset = OCRDataset(args.split, processor, augment=False, data_dir=args.data_dir, limit=args.limit)
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False, num_workers=args.workers)
 
@@ -112,6 +133,7 @@ def main():
 
     rows, overall = evaluate_loader(model, processor, loader, device, OCR_MAX_TARGET_LENGTH, args.num_beams)
 
+    # Save per-sample predictions CSV with Unix line endings.
     predictions_path = run_dir / f"predictions_{args.split}.csv"
     run_dir.mkdir(parents=True, exist_ok=True)
     with open(predictions_path, "w", newline="", encoding="utf-8") as file:
@@ -121,6 +143,7 @@ def main():
         for row in rows:
             writer.writerow({**row, "correct": int(row["text"] == row["prediction"])})
 
+    # Save overall metrics plus vehicle-type and plate-layout breakdowns.
     results = {
         "split": args.split,
         "weights": str(weights),
@@ -130,6 +153,7 @@ def main():
     }
     (run_dir / f"metrics_{args.split}.json").write_text(json.dumps(results, indent=2))
 
+    # Print formatted summary to stdout.
     print(f"\nSplit: {args.split}   Samples: {overall['samples']}")
     print(f"Exact match: {overall['exact_match']:.4f}")
     print(f"CER:         {overall['cer']:.4f}")
