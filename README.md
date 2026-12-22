@@ -7,7 +7,7 @@ project/
 ├── data/
 │   ├── raw/                    # Original RodoSol-ALPR dataset
 │   ├── detection/              # Preprocessed detection dataset
-│   └── ocr/                    # Preprocessed OCR dataset (TODO)
+│   └── ocr/                    # Preprocessed OCR dataset
 │
 ├── src/
 │   ├── config.py               # Shared configuration and hyperparameters
@@ -15,16 +15,18 @@ project/
 │   ├── preprocess.py           # Detection dataset preparation
 │   ├── train.py                # YOLO and RT-DETR training
 │   ├── evaluate.py             # Detection evaluation
-│   ├── preprocess_ocr.py       # OCR dataset preparation (TODO)
-│   ├── dataset_ocr.py          # OCR dataset loading (TODO)
-│   ├── train_ocr.py            # TrOCR training (TODO)
-│   ├── evaluate_ocr.py         # OCR evaluation (TODO)
-│   └── evaluate_pipeline.py    # End-to-end ALPR evaluation (TODO)
+│   ├── preprocess_ocr.py       # OCR dataset preparation
+│   ├── dataset_ocr.py          # OCR dataset loading
+│   ├── train_ocr.py            # TrOCR training
+│   ├── evaluate_ocr.py         # OCR evaluation
+│   ├── evaluate_pipeline.py    # End-to-end ALPR evaluation
+│   ├── plots.py                # Plots for the report
+│   └── plot_errors.py          # Error analysis
 │
 ├── results/
 │   ├── detection/              # Detection checkpoints and results
-│   ├── ocr/                    # OCR checkpoints and results (TODO)
-│   └── pipeline/               # End-to-end evaluation results (TODO)
+│   ├── ocr/                    # OCR checkpoints and results
+│   └── pipeline/               # End-to-end evaluation results
 │
 ├── doc/                        # Project documentation
 │

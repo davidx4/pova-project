@@ -205,7 +205,8 @@ def plot_pipeline_categories(yolo_path, rtdetr_path, group, filename, output_dir
     )):
         offset = (index - 0.5) * width
         setup = summary["setup"]
-        label = f"{setup['detector'].upper()}, {setup['imgsz']}"
+        model_name = dict(DETECTORS[family])[setup["detector"]]
+        label = f"{model_name}, {setup['imgsz']}"
 
         bars = ax.bar(
             [x + offset for x in positions],
@@ -254,8 +255,7 @@ def plot_accuracy_speed(path, output_dir):
         color = COLORS[family][0]
         times = column(selected, "detector_ms")
         scores = column(selected, "map50_95")
-        ax.scatter(times, scores, s=36, color=color, marker=marker,
-                   label="YOLO11" if family == "yolo" else "RT-DETR")
+        ax.scatter(times, scores, s=36, color=color, marker=marker, label="YOLO11" if family == "yolo" else "RT-DETR")
         for row, x, y in zip(selected, times, scores):
             ax.annotate(
                 f"{row['model']} ({row['imgsz']})", (x, y),
