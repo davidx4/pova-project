@@ -1,6 +1,8 @@
 # Car license plate recognition – POVa
 
-# Project Structure
+A two-stage automatic license plate recognition (ALPR) system using YOLO11 and RT-DETR for detection and TrOCR for text recognition, evaluated on the RodoSol-ALPR dataset.
+
+## Project Structure
 
 ```text
 project/
@@ -32,9 +34,9 @@ project/
 ├── doc/
 │   ├── figures/                # Report figures and plots
 │   ├── images/                 # Proposal images
-│   ├── references.bib          # Bibliography
 │   ├── proposal.typ            # Project proposal source
 │   ├── proposal.pdf            # Project proposal
+│   ├── references.bib          # Bibliography
 │   ├── report.tex              # Final report source
 │   └── report.pdf              # Final report
 │
