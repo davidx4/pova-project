@@ -2,6 +2,7 @@
 
 # Project Structure
 
+```text
 project/
 ├── data/
 │   ├── raw/                    # Original RodoSol-ALPR dataset
@@ -50,6 +51,7 @@ project/
 ├── .gitignore
 ├── requirements.txt            # Python dependencies
 └── README.md
+```
 
 ## Instalation (Metacentre)
 
