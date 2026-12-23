@@ -1,0 +1,609 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=20mm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{subcaption}
+
+\hypersetup{hidelinks}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+% Replace TODO text and empty table cells when results are available.
+\newcommand{\todo}[1]{\textcolor{gray}{\textit{TODO: #1}}}
+\newcommand{\na}{\textemdash}
+% Replace a placeholder with \includegraphics[width=\linewidth]{figures/file.pdf}.
+\newcommand{\placeholder}[2]{%
+  \fbox{\begin{minipage}[c][#1][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+    \centering\small\color{gray}#2
+  \end{minipage}}%
+}
+\newcommand{\detrow}[2]{#1 & #2 & \na & \na & \na & \na & \na \\}
+\newcommand{\piperow}[2]{#1 & #2 & \na & \na & \na & \na & \na \\}
+
+\title{\vspace{-1.2cm}\textbf{Car License Plate Recognition}\\
+\large POVa -- Project Report}
+\author{
+  David Machů\\
+  \small{\textit{xmachu05}}
+  \and
+  Sandro Montesu\\
+  \small{\textit{xmontes00}}
+}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-0.5cm}
+
+\section{Introduction}
+Automatic License Plate Recognition (ALPR) is a computer vision task that aims to automatically identify vehicles by recognizing their license plates. It typically consists of two stages: license plate detection and optical character recognition (OCR).
+
+The goal of this project is to develop and evaluate a two-stage ALPR system using YOLO11 and RT-DETR for license plate detection and TrOCR for text recognition. We compare different model sizes and input resolutions in terms of detection accuracy, recognition accuracy, and computational efficiency. The source code is publicly available on GitHub.\footnote{GitHub repository: \url{https://github.com/davidx4/pova-project/tree/main}}
+
+\section{Related Work}
+Deep learning is widely used in ALPR systems for both license plate detection and character recognition. Laroca et al.~\cite{laroca2018} proposed a real-time ALPR system based on YOLO, demonstrating the effectiveness of convolutional neural networks under varying environmental conditions.
+
+YOLO11~\cite{yolo11} is a single-stage object detector designed to provide a balance between detection accuracy and computational efficiency. RT-DETR~\cite{rtdetr} is an alternative transformer-based detector that eliminates the need for non-maximum suppression (NMS) and enables end-to-end object detection.
+
+For text recognition, TrOCR~\cite{trocr} employs a transformer-based encoder-decoder architecture, combining an image encoder with an autoregressive text decoder. Pre-trained TrOCR models can be fine-tuned for specific recognition tasks, such as license plate recognition.
+
+\section{Dataset}
+The experiments use the RodoSol-ALPR dataset~\cite{laroca2022}, containing 20,000 vehicle images at $1280\times720$ pixels, with annotated license plate corners and text. Overall, the dataset is equally divided into four categories based on vehicle type (car or motorcycle) and license plate layout (Brazilian or Mercosur), with 5,000 images each. The official training, validation, and test splits (8,000 / 4,000 / 8,000 images) are shared by all models. The validation split contains exactly 1,000 images per category, whereas the training and test splits differ by a single car image between the two layouts: the training split has 1,999 car--Brazilian and 2,001 car--Mercosur images (and 2,000 each for motorcycles), while the test split has 2,001 car--Brazilian and 1,999 car--Mercosur images (and 2,000 each for motorcycles), giving 4,001 Brazilian and 3,999 Mercosur plates at test time.
+
+For detection, the four annotated plate corners are converted into axis-aligned bounding boxes and stored in the normalized YOLO format. All license plates are treated as a single object class. For OCR, the plates are cropped from the original images using ground-truth bounding boxes with 10\% padding on each side. The cropped images and corresponding text annotations form the OCR dataset.
+
+Every plate string has exactly seven characters drawn from 36 symbols (digits and
+uppercase letters), for example \texttt{ODE2510} (Brazilian) and \texttt{MSE9E82}
+(Mercosur). Motorcycle plates carry their text on two lines, while the label is a single
+string read from top to bottom. The bounding box is the tight axis-aligned box around the
+four annotated corners, so for the tilted motorcycle plates it includes a little background.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.4\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/car_br.jpg}
+        \caption{Car -- Brazilian}
+    \end{subfigure}\hspace{8pt}
+    \begin{subfigure}[t]{0.4\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/car_me.jpg}
+        \caption{Car -- Mercosur}
+    \end{subfigure}
+
+    \vspace{4pt}
+
+    \begin{subfigure}[t]{0.4\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/motorcycle_br.jpg}
+        \caption{Motorcycle -- Brazilian}
+    \end{subfigure}\hspace{8pt}
+    \begin{subfigure}[t]{0.4\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/motorcycle_me.jpg}
+        \caption{Motorcycle -- Mercosur}
+    \end{subfigure}
+
+    \caption{Examples of the four categories in the
+    RodoSol-ALPR dataset~\cite{laroca2022}.}
+    \label{fig:dataset}
+\end{figure}
+
+\section{Proposed Method}
+The proposed ALPR system consists of two stages, as illustrated in Figure~\ref{fig:pipeline}. First, either YOLO11 or RT-DETR detects the license plate in the input image. The predicted bounding box is used to crop the plate from the original image, with an additional margin of 10\% on each side.
+
+The cropped plate is then passed to a fine-tuned TrOCR model, which generates the corresponding text sequence. Both pipelines use the same OCR model, allowing us to evaluate the impact of the detector on overall recognition accuracy and computational efficiency.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figures/pipeline.pdf}
+    \caption{Overview of the proposed two-stage ALPR system.}
+    \label{fig:pipeline}
+\end{figure}
+
+\clearpage
+\section{Experiments and Results}
+
+We evaluate the proposed ALPR system at three levels: license plate detection, optical character recognition on ground-truth crops, and end-to-end recognition using predicted bounding boxes. We compare both accuracy and computational efficiency.
+
+\subsection{Experimental Setup}
+
+All experiments follow the official RodoSol-ALPR dataset split. We evaluate eight detector configurations and two TrOCR variants. The main training hyperparameters are summarized in Table~\ref{tab:settings}.
+
+\subsubsection{Detector training}
+All detectors are fine-tuned from COCO-pretrained Ultralytics checkpoints for a single
+class. We use AdamW with an initial learning rate of $10^{-4}$, a linear decay to $10^{-6}$
+and a 3 epoch warm-up, weight decay of $5\times10^{-4}$, for 50 epochs. The nominal batch
+size is 16 and gradients are accumulated to an effective batch of 64 per update. Mixed
+precision, a fixed seed (83) and deterministic mode are used for every run; none of the detector runs (YOLO11 or RT-DETR) triggered early stopping (patience 20),
+and all completed the full 50 epochs.
+The augmentation follows the Ultralytics defaults (mosaic, switched off for the last 10 epochs, HSV colour jitter, random translation of 10\% and scaling by $\pm50\%$), except that
+horizontal flipping is disabled because plates contain text. Images are resized to 640 or
+960 pixels.
+\subsubsection{Hardware and software}
+YOLO11 training ran on NVIDIA L40 (YOLO11s, 640\,px), A40 (YOLO11m, 640\,px) and L40S
+(YOLO11s and YOLO11m, 960\,px) GPUs. RT-DETR training ran on NVIDIA L40 (L, 640\,px) and
+L40S (X, 640\,px; L and X, 960\,px) GPUs (48\,GB; 46,068\,MiB reported by
+nvidia-smi) of the MetaCentrum cluster. For OCR, the final TrOCR Small and Base
+models in Table~\ref{tab:ocr-test} were trained on NVIDIA L40S GPUs, while the additional
+runs in Table~\ref{tab:ocr_runs} used NVIDIA A40 (Small, 10 epochs), H100 NVL (94\,GB;
+Small, 20 and 30 epoch schedules) and L40S (Base, 10 epochs) GPUs. Test-set evaluation of
+the detectors (Table~\ref{tab:det-test}) and end-to-end pipelines
+(Table~\ref{tab:pipeline-test}) ran on an NVIDIA L40S GPU; standalone OCR accuracy
+(Table~\ref{tab:ocr-test}) was evaluated on an NVIDIA RTX PRO 6000 Blackwell GPU, whereas
+standalone OCR inference timing was measured on an NVIDIA A40 GPU.
+
+The software environment used Python 3.12.14, PyTorch 2.15.0 (CUDA 13.2), Ultralytics
+8.4.228, Transformers 5.27.1, Torchvision 0.29.2 and NumPy 2.5.5 (with SentencePiece 0.2.3
+also used for the TrOCR runs in Table~\ref{tab:ocr_runs}). The 50-epoch training times (from \texttt{results.csv}, rounded to the nearest minute) for YOLO11 were 26\,min (S, 640\,px), 1\,h\,09\,min (M, 640\,px), 52\,min (S, 960\,px) and 1\,h\,33\,min (M, 960\,px). For RT-DETR, the training times were 1\,h\,49\,min (L, 640\,px), 2\,h\,22\,min (X, 640\,px), 3\,h\,14\,min (L, 960\,px) and 4\,h\,29\,min (X, 960\,px).
+
+\subsubsection{Model selection and evaluation protocol}
+
+Model configurations and checkpoints were selected based on validation performance. For detectors, we selected the checkpoint with the highest Ultralytics validation fitness. The final configurations were evaluated on the test set. Additional exploratory test results are discussed separately in the error analysis.
+
+\subsubsection{Preliminary learning-rate experiments}
+A larger learning rate of $2\times10^{-3}$ was tried and evaluated on validation data only.
+For YOLO11 it brought no improvement. % CHECK (David): confirm test details
+For RT-DETR-L at 640\,px with batch size 16 (effective batch size 64 via \texttt{nbs=64},
+explicit AdamW and the default \texttt{warmup\_bias\_lr} of 0.1), validation losses became
+NaN at epoch~3 (after a bias warm-up learning rate of $0.067$ at epoch~1 and $0.035$ at
+epoch~2), training losses became NaN from epoch~5 onward (briefly finite at epoch~6 while
+validation metrics remained zero), and the run aborted at epoch~11 after repeated recovery
+attempts from \texttt{last.pt} (\texttt{RuntimeError: Training failed: NaN persisted for 4 epochs}).
+The learning rate $10^{-4}$ was therefore retained for all detector models.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Training settings.}
+  \label{tab:settings}
+  \begin{tabularx}{\linewidth}{lXXX}
+    \toprule
+    Parameter & YOLO11 & RT-DETR & TrOCR \\
+    \midrule
+    Variants & S, M & L, X & Small, Base \\
+    Image size & 640, 960 & 640, 960 & Processor default \\
+    Initialization & COCO & COCO & Printed text \\
+    Max. epochs & 50 & 50 & 10 \\
+    Batch size & 16 & 16 & 32 \\
+    Optimizer & AdamW & AdamW & AdamW \\
+    Initial LR & $10^{-4}$ & $10^{-4}$ & $5\times10^{-5}$ \\
+    Patience & 20 & 20 & 3 \\
+    Seed & 83 & 83 & 83 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{License Plate Detection}
+We report precision, recall and average precision (AP), the area under the
+precision--recall curve. AP@0.50 uses an IoU threshold of 0.50 to match predicted and
+ground-truth boxes; AP@0.50:0.95 averages the AP over the thresholds
+$0.50,0.55,\dots,0.95$ and therefore rewards tight boxes. With a single class, AP equals
+the mean AP (mAP).
+
+Figure~\ref{fig:det-training}(a) shows the convergence of YOLO11. All four configurations achieve similar validation performance, with mAP@0.50:0.95 ranging from 95.4\% to 96.0\% for the selected \texttt{best.pt} checkpoints. Increasing the input resolution from 640 to 960 pixels improves localization performance on validation for both model sizes. The best YOLO11 configuration is YOLO11m at 960 pixels, achieving 96.0\% mAP@0.50:0.95.
+
+Figure~\ref{fig:det-training}(b) shows the convergence of RT-DETR. All four
+configurations reach about 94.3--94.9\% validation mAP@0.50:0.95 by epoch~10 and then
+improve slowly, with occasional short drops. The larger model and the higher resolution
+end slightly higher. The best validation results (evaluated with the fused
+\texttt{best.pt} checkpoint) are listed in Table~\ref{tab:rtdetr_val}; precision is
+99.9\% and recall and mAP@0.50 reach 100.0\% (rounded to one decimal place) for all RT-DETR configurations, so the models differ mainly in localization quality at high IoU
+thresholds.
+
+\begin{table}[H]
+\centering
+\caption{YOLO11 and RT-DETR performance on the validation set using fused \texttt{best.pt} checkpoints. All metrics are reported in percent and rounded to one decimal place as printed by Ultralytics. Per-epoch values from \texttt{results.csv} plotted in Figure~\ref{fig:det-training} are slightly higher in mAP@0.50:0.95 at the best epoch.}
+\label{tab:rtdetr_val}
+\begin{tabular}{lccccc}
+\toprule
+Model & Size (px) & Precision & Recall & mAP@0.50 & mAP@0.50:0.95 \\
+\midrule
+YOLO11s & 640 & 99.9  & 100.0 & 100.0 & 95.4 \\
+YOLO11m & 640 & 99.9  & 99.9  & 100.0 & 95.8 \\
+YOLO11s & 960 & 100.0 & 100.0 & 100.0 & 95.8 \\
+YOLO11m & 960 & 99.9  & 100.0 & 100.0 & \textbf{96.0} \\
+\midrule
+RT-DETR-L & 640 & 99.9 & 100.0 & 100.0 & 95.6 \\
+RT-DETR-X & 640 & 99.9 & 100.0 & 100.0 & 96.1 \\
+RT-DETR-L & 960 & 99.9 & 100.0 & 100.0 & 96.2 \\
+RT-DETR-X & 960 & 99.9 & 100.0 & 100.0 & \textbf{96.4} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/yolo_training.pdf}
+        \caption{YOLO11}
+        \label{fig:yolo_training}
+    \end{subfigure}\hfill
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/rtdetr_training.pdf}
+        \caption{RT-DETR}
+        \label{fig:rtdetr_training}
+    \end{subfigure}
+    \caption{Validation mAP@0.50:0.95 during detector training for different model sizes and input resolutions. The y-axis is restricted to 90--97\% to highlight differences between configurations.
+    Markers indicate the highest recorded validation mAP.}
+    \label{fig:det-training}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Detector performance on the test set. All models were
+    trained with a learning rate of $10^{-4}$ and evaluated on an
+    NVIDIA L40S GPU with a batch size of 1.}
+    \label{tab:det-test}
+    \begin{tabular}{lrrrrrr}
+        \toprule
+        Model & Size (px) & Precision & Recall & mAP@0.50 & mAP@0.50:0.95 & Time (ms) \\
+
+        \midrule
+        YOLO11s   & 640 & 100.00 & 99.92 & 99.99 & 95.42 & \textbf{3.9} \\
+        YOLO11m   & 640 &  99.97 & 99.89 & 99.99 & 95.50 & 4.7 \\
+        YOLO11s   & 960 & 100.00 & 99.91 & 99.01 & 95.31 & 4.2 \\
+        YOLO11m   & 960 &  99.98 & 99.94 & 99.01 & 95.66 & 5.0 \\
+        \midrule
+        RT-DETR-L & 640 &  99.90 &  99.99 &  99.98 & 95.77 & 10.2 \\
+        RT-DETR-X & 640 &  99.90 &  99.99 &  99.99 & 95.95 & 11.8 \\
+        RT-DETR-L & 960 &  99.92 & 100.00 & 100.00 & \textbf{96.24} & 11.8 \\
+        RT-DETR-X & 960 &  99.92 & 100.00 & 100.00 & 96.10 & 15.9 \\
+        
+        \bottomrule
+    \end{tabular}
+
+    \vspace{3pt}
+    {\footnotesize For the 960\,px YOLO11 runs, mAP@0.50 = 99.01\% is likely
+    caused by Ultralytics' 101-point recall interpolation: if the maximum recall
+    along the precision--recall curve remains slightly below 100\%, the last
+    recall threshold ($r=1.00$) contributes zero ($100/101 \approx 99.01\%$).
+    The same discrete drop to $\le 99.01\%$ appears on 4/50 validation epochs for
+    YOLO11m at 640\,px and 27/50 for YOLO11m at 960\,px (never for YOLO11s). The Recall column above reflects the optimal F1 confidence threshold rather than
+    the maximum recall.}
+\end{table}
+
+On the test set (Table~\ref{tab:det-test}), the RT-DETR variants reach 95.77--96.24\%
+mAP@0.50:0.95. Increasing the resolution from 640 to 960 pixels improves RT-DETR-L by
+0.47 points and RT-DETR-X by 0.15 points, and the larger model is 0.18 points better at
+640 pixels but 0.14 points worse at 960 pixels. All these differences are below half a
+point, while precision and recall are at least 99.9\% for RT-DETR, so the detection task is almost
+saturated: the architectures mainly differ in how tightly the box fits the plate.
+The model selected on validation data is RT-DETR-X at 960 pixels (96.4\% on validation);
+on the test set RT-DETR-L at 960 pixels is nominally higher (96.24\% against 96.10\%).
+The difference is smaller than what we expect from run-to-run variation (we trained each
+configuration once) and we keep the validation-based choice instead of selecting on the test set.
+Compared with YOLO11 (95.31--95.66\%), RT-DETR is 0.1 to 0.9 points better in mAP@0.50:0.95,
+but its inference takes 10.2--15.9\,ms against 3.9--5.0\,ms, i.e. about two to four times
+longer.
+
+
+\subsection{Optical Character Recognition}
+
+Both TrOCR models (\texttt{trocr-small-printed} and \texttt{trocr-base-printed}) are
+fine-tuned end to end, with all encoder and decoder weights trainable, on the 8,000
+ground-truth plate crops (10\% margin per side, clamped to image bounds). The 4,000
+validation crops are used for checkpoint selection. The TrOCR processor resizes each crop
+to $384\times384$ pixels. During training, we apply light augmentation to each crop consisting of colour jitter
+(brightness and contrast 0.4, saturation 0.2) and a small random affine transformation
+(rotation up to $3^\circ$, translation up to 3\%, scale $0.95$--$1.05$, shear up to
+$2^\circ$), followed by Gaussian blur (kernel size~3, $\sigma\in[0.1,1.5]$) applied
+with probability 0.3. The target text is tokenized with the
+tokenizer of the pretrained checkpoint and padded to 16 tokens, with padding positions
+ignored by the loss (label $-100$).
+
+Both models are fine-tuned for 10 epochs using AdamW with a learning rate of
+$5\times10^{-5}$, weight decay of 0.01 and a batch size of 32. We use a linear
+learning rate schedule with 5\% warm-up, gradient clipping at 1.0, bf16 mixed
+precision and a fixed random seed of 83. Early stopping is configured with a
+patience of 3 epochs. Both checkpoint selection and early stopping track
+the highest validation exact-match accuracy, with lower validation CER used
+to break ties. Both models achieve their best validation performance at epoch~10.
+
+At inference, the text is decoded using beam search (4 beams, at most 16 tokens, \texttt{max\_length=16}, including the decoder start token, i.e., up to 15 generated tokens).
+Predicted strings are normalized in the same way for all runs by removing spaces,
+trimming whitespace and converting characters to uppercase.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/trocr_loss.pdf}
+        \caption{Training loss}
+        \label{fig:ocr-loss}
+    \end{subfigure}\hfill
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/trocr_accuracy.pdf}
+        \caption{Validation accuracy}
+        \label{fig:ocr-accuracy}
+    \end{subfigure}
+    \caption{Fine-tuning curves for TrOCR Small and Base.}
+    \label{fig:ocr-training}
+\end{figure}
+
+Exact-match accuracy is the proportion of plates whose whole predicted string equals the
+ground truth. The character error rate (CER) is the total edit distance (insertions,
+deletions and substitutions) between predictions and references divided by the total
+number of reference characters, computed over the whole set, so a prediction can contribute
+more than its length and the CER can exceed 100\%.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{OCR performance on the test set using ground-truth
+license plate crops. Accuracy was evaluated on an NVIDIA
+RTX PRO 6000 Blackwell GPU, while inference times were
+measured on an NVIDIA A40 GPU with a batch size of 1.}
+    \label{tab:ocr-test}
+    \begin{tabular}{llrrr}
+        \toprule
+        Model & Training & Exact match (\%) $\uparrow$ & CER (\%) $\downarrow$ & Time (ms) $\downarrow$ \\
+        \midrule
+        TrOCR Small & Pretrained &  0.00 & 204.17 & 57.4 \\
+        TrOCR Small & Fine-tuned & 98.80 & 0.19 & \textbf{45.9} \\
+        \midrule
+        TrOCR Base  & Pretrained &  8.99 & 59.50 & 64.7 \\
+        TrOCR Base  & Fine-tuned & \textbf{98.96} & \textbf{0.18} & 87.4 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+
+The pretrained checkpoints were trained on single lines of printed text and do not
+know the seven-character uppercase plate format, so they rarely read a plate
+correctly without fine-tuning (0.00\% exact match for Small, 8.99\% for Base). On the
+test set, pretrained Base gets no exact matches on two-line motorcycle plates
+(0.00\%, 94.40\% CER, mean length 3.68 characters, often outputting short fragments)
+and reads 17.98\% of car plates correctly (24.61\% CER, mean length 7.47
+characters). In addition, 29.41\% of its outputs include non-alphanumeric characters
+such as parentheses and hyphens, and 6.00\% differ from the ground truth only by
+punctuation (stripping punctuation would raise exact match to 14.99\%). By contrast,
+the pretrained Small checkpoint often gets stuck in repetition loops. Its mean output
+length is 11.67 characters, 33.39\% of predictions reach 16 characters or more, and
+57.79\% include symbols such as periods or slashes, while 32.95\% (mostly
+motorcycles) are empty. Those insertions push its CER to 204.17\% overall (263.66\%
+on cars vs.\ 144.68\% on motorcycles). Fine-tuning raises the test
+exact match to over 98\% (98.80\% for Small and 98.96\% for Base in
+Table~\ref{tab:ocr-test}). Although TrOCR Base achieves the best result, TrOCR Small
+performs comparably on the test set, with a gap of only 0.16 percentage points (13
+of the 8,000 plates); however, Base has about 5.4 times more parameters (334\,M against
+62\,M~\cite{trocr}). We use TrOCR Base in all pipelines because it achieves the highest validation exact
+match among the two models trained under identical settings (98.33\%, i.e., 3,933/4,000, with 0.25\% CER at epoch~10, versus 98.00\%,
+3,920/4,000, and 0.31\% CER for Small; CER was only used for ties). On the test set, Base's entire advantage over Small comes from two-line
+motorcycle plates (98.78\% vs.\ 98.13\%), whereas Small slightly edges out Base on cars
+(99.48\% vs.\ 99.15\%). Note that the standalone timings in Table~\ref{tab:ocr-test} measure model inference, including image encoding and autoregressive decoding on an NVIDIA A40 (batch size~1) and scale with the number of
+generated tokens. Fine-tuned Base is slower than pretrained Base (87.4 vs.\ 64.7\,ms)
+because the pretrained model often stops early on motorcycle plates (5.57 vs.\ 7.00
+characters on average). For Small, the opposite happens: fine-tuning removes the long
+repetitive outputs (11.67 vs.\ 7.00 characters) and cuts decoding time from 57.4 to
+45.9\,ms.
+
+\subsubsection{Additional fine-tuning runs}
+Table~\ref{tab:ocr_runs} lists a few earlier validation runs used to test different
+training schedules and hyperparameters. Unlike the main runs in
+Table~\ref{tab:ocr-test}, checkpoints here were chosen by lowest validation CER (with
+exact match breaking ties), using batch size~32 and learning rate $5\times10^{-5}$
+unless noted. Extending TrOCR Small from 10 to 20
+epochs (with patience increased to 20 so training ran to completion) slightly improves
+validation exact match (98.10\% vs.\ 97.95\%, $+0.15$ points) and CER (0.31\% vs.\
+0.33\%). By contrast, the 30-epoch schedule with patience 3 stopped after epoch~11,
+keeping epoch~8 at 96.70\% exact match (0.52\% CER; epoch~11 reached 96.75\% exact match
+but a slightly higher CER of 0.53\%, which is why the CER-based criterion retained
+epoch~8). Early stopping probably cut the run off too soon, while the linear schedule was still
+around two-thirds of the peak learning rate ($\approx 3.3\times10^{-5}$), though we
+did not re-run it with a higher patience. An additional TrOCR Base run (referred to below as \texttt{trocr-base\_10ep}; 10 epochs,
+batch size 16, learning rate $3\times10^{-5}$, patience 10) reached the best validation
+score in this set (98.70\% exact match, 0.19\% CER).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Additional TrOCR fine-tuning runs on the validation set (ground-truth crops).
+Unless noted, runs use batch size 32 and learning rate $5\times10^{-5}$. Checkpoints were
+selected by lowest validation CER (with exact match breaking ties).}
+\label{tab:ocr_runs}
+\begin{tabular}{llcc}
+\toprule
+Model & Schedule & Exact match (\%) $\uparrow$ & CER (\%) $\downarrow$ \\
+\midrule
+Small & 10 epochs (patience 3) & 97.95 & 0.33 \\
+Small & 20 epochs (patience 20) & 98.10 & 0.31 \\
+Small & 30 epochs, stopped at 11 (best 8, patience 3) & 96.70 & 0.52 \\
+Base  & 10 epochs (lr $3\times10^{-5}$, batch 16, patience 10) & \textbf{98.70} & \textbf{0.19} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\newpage
+
+\subsection{End-to-End Evaluation}
+
+We combine the best detector from each family, YOLO11m and RT-DETR-X at 960 pixels, with the same fine-tuned TrOCR Base checkpoint. For each of the 8,000 test images, we retain the highest-confidence detection above a fixed confidence threshold of 0.25 and apply the same 10\% crop margin used during OCR training. Missing detections are treated as empty predictions. We report exact-match accuracy and CER over the entire test set.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{End-to-end ALPR performance on the test set using
+    the selected detectors and a shared fine-tuned TrOCR Base.
+    Pipeline timings were measured on an NVIDIA L40S GPU
+    with a batch size of 1 for both stages.}
+    \label{tab:pipeline-test}
+    \begin{tabular}{lrrrrrr}
+        \toprule
+        & & & & \multicolumn{3}{c}{Processing time (ms/image)} \\
+        \cmidrule(lr){5-7}
+        Detector & Size (px) & Exact match (\%) $\uparrow$ & CER (\%) $\downarrow$ & Det. & OCR & Total \\
+        \midrule
+        Ground-truth crop & --  & 98.96 & 0.18 & -- & -- & -- \\
+        \midrule
+        YOLO11m   & 960 & 98.90 & 0.23 & \textbf{7.3} & 61.7 & \textbf{69.0} \\
+        RT-DETR-X & 960 & \textbf{98.95} & \textbf{0.17} & 18.7 & 61.2 & 80.0 \\
+        \bottomrule
+    \end{tabular}
+
+    \vspace{3pt}
+    {\footnotesize Total time is the sum of the unrounded mean detector
+    and OCR processing times (each displayed rounded to one decimal place),
+    excluding crop extraction and image loading.}
+\end{table}
+
+As shown in Table~\ref{tab:pipeline-test}, both pipelines achieve accuracy close to that obtained with ground-truth crops (98.96\%). RT-DETR-X correctly recognizes four more plates than YOLO11m (7,916 vs.\ 7,912), achieving 98.95\% exact match compared with 98.90\% (its slightly lower CER than the ground-truth baseline, 0.17\% vs.\ 0.18\%, reflects a difference of a single edit character across the 56,000 reference characters: 97 vs.\ 98, i.e., 0.173\% vs.\ 0.175\%). However, the YOLO11m pipeline takes about 14\% less time. OCR accounts for most of the processing time in both pipelines.
+
+Detector timing includes preprocessing, inference and post-processing, while OCR timing includes image processing, text generation and decoding. We exclude the first 10 detector images and two OCR batches as warm-up. Note that the OCR stage times in Table~\ref{tab:pipeline-test} (61.2--61.7\,ms) are lower than the
+standalone TrOCR Base timing in Table~\ref{tab:ocr-test} (87.4\,ms) because the two benchmarks ran on different GPUs (NVIDIA L40S versus A40).
+
+\subsection{Error Analysis and Discussion}
+
+Figure~\ref{fig:categories} reports the end-to-end error rates on the test set by
+vehicle type and plate layout (so exact match equals $100\%$ minus the plotted error
+rate). For YOLO11m at 960~pixels, exact match is 99.25\% for cars (0.75\% error) and
+98.55\% for motorcycles (1.45\% error), and 98.43\% for Brazilian (1.57\% error) and
+99.37\% for Mercosur plates (0.63\% error). For RT-DETR-X at 960~pixels, exact match is
+99.15\% for cars (0.85\% error) and 98.75\% for motorcycles (1.25\% error), and 98.40\%
+for Brazilian (1.60\% error) and 99.50\% for Mercosur plates (0.50\% error).
+
+Across both final pipelines, motorcycle plates are harder than car plates (by 0.40--0.70
+percentage points), and Brazilian plates are harder than Mercosur plates (by 0.95
+percentage points for YOLO11m and 1.10 points for RT-DETR-X). This direction matches our
+earlier (untabulated) 640-pixel RT-DETR validation runs paired with the additional
+\texttt{trocr-base\_10ep} checkpoint from Table~\ref{tab:ocr_runs} (3,947/4,000 correct
+for both RT-DETR-L and RT-DETR-X; Brazilian plates 0.85--0.95 points harder and
+motorcycle plates 0.05 points harder). However, in those same 640-pixel
+\texttt{trocr-base\_10ep} evaluations on the test set (7,913/8,000, i.e., 98.91\%, for
+RT-DETR-L and 7,919/8,000, i.e., 98.99\%, for RT-DETR-X), Brazilian plates were slightly
+easier than Mercosur (by 0.28--0.43 points) and motorcycle plates were slightly more
+accurate than car plates (by 0.53--0.58 points). Since this reversal happens on the same test split, it probably comes from
+differences between checkpoints and single-run noise rather than a single layout
+being uniformly harder; split differences can also shift validation and test rankings.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/pipeline_vehicle_type.pdf}
+        \caption{Vehicle type}
+    \end{subfigure}\hfill
+    \begin{subfigure}[t]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/pipeline_plate_layout.pdf}
+        \caption{Plate layout}
+    \end{subfigure}
+    \caption{End-to-end recognition error rates by vehicle
+    type and license plate layout on the test set.}
+    \label{fig:categories}
+\end{figure}
+
+Almost all errors come from the OCR stage rather than from the detector, and both final
+pipelines stay very close to the ground-truth-crop OCR baseline (98.96\% in
+Table~\ref{tab:pipeline-test}): YOLO11m at 960~pixels drops by 0.06 percentage points
+(98.90\%) and RT-DETR-X at 960~pixels by only 0.01 points (98.95\%). In our earlier
+(untabulated) 640-pixel RT-DETR pipelines using \texttt{trocr-base\_10ep}
+(Table~\ref{tab:ocr_runs}), no plate was missed on the test set and at most one box was
+incorrectly localized (RT-DETR-L: 0 missed, 0 bad boxes, 87 OCR errors; RT-DETR-X:
+0 missed, 1 bad box, 80 OCR errors). For the final pipelines, YOLO11m at 960\,px gives 7,912 correct predictions, 5 missed
+detections, 0 bad boxes, and 83 OCR errors, while RT-DETR-X at 960\,px gives 7,916
+correct, 0 missed detections, 0 bad boxes, and 84 OCR errors. All five misses from
+YOLO11m are frames of the same tilted Mercosur motorcycle plate (\texttt{QRF0H69}).
+Together they add 35 of YOLO11m's 131 character edits, accounting for nearly the
+entire CER gap against RT-DETR-X (96 vs.\ 97 edits if we count OCR errors alone).
+
+Figure~\ref{fig:errors} illustrates typical test-set errors, including glare
+(\texttt{KVS9534}$\to$\texttt{KYS9534}), low light and blur
+(\texttt{MRZ4429}$\to$\texttt{MRZ4829}), a missed tilted motorcycle plate for YOLO11m
+(\texttt{QRF0H69}), and a weathered two-line plate where RT-DETR-X makes a two-character
+error (\texttt{OYF5F69}$\to$\texttt{OYE5F89}). In our validation error analysis of the
+additional \texttt{trocr-base\_10ep} run (Table~\ref{tab:ocr_runs}; 52 errors on 4,000
+crops, corresponding to 98.70\% exact match), 50 errors are single-character
+substitutions between visually similar glyphs (most often B/R, V/Y, H/M, D/O, O/Q, I/L,
+6/8, 8/9, and 4/6), 1 is a multi-character substitution, and only 1 has the wrong string
+length (\texttt{GWV3995}$\to$\texttt{GWV399}).
+
+In terms of accuracy versus speed, YOLO11m at 960~pixels reaches nearly the same
+accuracy as RT-DETR-X at 960~pixels in less time (69.0 against 80.0\,ms/image). Because
+OCR accounts for more than three-quarters of the total processing time (about 76.5\% for
+RT-DETR-X and about 89.4\% for YOLO11m), replacing or accelerating the recognizer would
+be the most effective way to speed up the system.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/pipeline_errors.pdf}
+    \caption{Selected failure cases from the RodoSol-ALPR test set~\cite{laroca2022}.
+    Predicted plate crops and recognized text are shown for both pipelines. Correct and
+    incorrect predictions are displayed in green and red, respectively.}
+    \label{fig:errors}
+\end{figure}
+
+\section{Conclusion}
+We built and evaluated a two-stage ALPR pipeline on RodoSol-ALPR using YOLO11 or
+RT-DETR for detection and fine-tuned TrOCR for recognition. Of the final
+configurations, RT-DETR-X at 960\,px with TrOCR Base gets the highest end-to-end
+exact match on the test set (98.95\%, 0.17\% CER, 80.0\,ms/image), essentially tying
+the ground-truth-crop baseline (98.96\%, 0.18\% CER). YOLO11m at 960\,px with the
+same recognizer is slightly less accurate (98.90\%, 0.23\% CER) but runs in
+69.0\,ms/image, reflecting YOLO11's faster detector inference (3.9--5.0\,ms vs.\
+10.2--15.9\,ms for RT-DETR).
+
+Fine-tuning made the biggest difference at the OCR stage, lifting test exact match
+from 0.00\% (Small) and 8.99\% (Base) to 98.80\% and 98.96\%. Moving the detector
+input from 640 to 960\,px gave small mAP@0.50:0.95 gains on three of the four models
+(+0.15 to +0.47 points for RT-DETR and +0.16 for YOLO11m, while YOLO11s dipped by
+0.11 points) at 0.3--4.1\,ms extra latency, so end-to-end performance stayed mostly
+limited by OCR.
+
+The main limitations are the single fixed-camera dataset, one training seed per
+setup, and single-GPU batch-1 timings that exclude image loading and cropping.
+Because OCR takes over three-quarters of total runtime, future work should focus on
+speeding up or swapping the recognizer (e.g., distillation, quantization, or a
+lighter model), testing across datasets with multiple seeds, and adding stronger
+low-light/glare augmentation or format-constrained decoding when the plate layout is
+known.
+
+\section*{Team Contributions}
+
+\noindent
+\begin{minipage}[t]{0.47\linewidth}
+    \textbf{David Machů}
+
+    \smallskip
+    Implemented the shared detector training framework and dataset preprocessing, conducted YOLO11 experiments and final TrOCR fine-tuning, performed the final evaluation and inference time measurements, and prepared result visualizations and qualitative error analysis.
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.47\linewidth}
+    \textbf{Sandro Montesu}
+
+    \smallskip
+    Implemented the TrOCR training and evaluation framework, extended the dataset preprocessing, conducted RT-DETR experiments and additional TrOCR fine-tuning with different training schedules, and developed the complete end-to-end ALPR evaluation pipeline.
+\end{minipage}
+
+\medskip
+\noindent
+Both authors contributed to the experimental design, evaluation methodology, interpretation of results and preparation of the technical report.
+
+\section*{Use of AI}
+
+AI-assisted tools were used for assistance with code modifications, debugging,
+working with the MetaCentrum cluster, scripting result analysis and plots, and
+language refinement of the report. All experiments were executed by the authors,
+and reported metrics were checked against the raw logs and evaluation outputs.
+
+
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
