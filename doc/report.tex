@@ -372,12 +372,16 @@ test set, pretrained Base gets no exact matches on two-line motorcycle plates
 and reads 17.98\% of car plates correctly (24.61\% CER, mean length 7.47
 characters). In addition, 29.41\% of its outputs include non-alphanumeric characters
 such as parentheses and hyphens, and 6.00\% differ from the ground truth only by
-punctuation (stripping punctuation would raise exact match to 14.99\%). By contrast,
+punctuation (stripping punctuation would raise exact match to 14.99\%).
+
+By contrast,
 the pretrained Small checkpoint often gets stuck in repetition loops. Its mean output
 length is 11.67 characters, 33.39\% of predictions reach 16 characters or more, and
 57.79\% include symbols such as periods or slashes, while 32.95\% (mostly
 motorcycles) are empty. Those insertions push its CER to 204.17\% overall (263.66\%
-on cars vs.\ 144.68\% on motorcycles). Fine-tuning raises the test
+on cars vs.\ 144.68\% on motorcycles).
+
+Fine-tuning raises the test
 exact match to over 98\% (98.80\% for Small and 98.96\% for Base in
 Table~\ref{tab:ocr-test}). Although TrOCR Base achieves the best result, TrOCR Small
 performs comparably on the test set, with a gap of only 0.16 percentage points (13
@@ -386,7 +390,9 @@ of the 8,000 plates); however, Base has about 5.4 times more parameters (334\,M 
 match among the two models trained under identical settings (98.33\%, i.e., 3,933/4,000, with 0.25\% CER at epoch~10, versus 98.00\%,
 3,920/4,000, and 0.31\% CER for Small; CER was only used for ties). On the test set, Base's entire advantage over Small comes from two-line
 motorcycle plates (98.78\% vs.\ 98.13\%), whereas Small slightly edges out Base on cars
-(99.48\% vs.\ 99.15\%). Note that the standalone timings in Table~\ref{tab:ocr-test} measure model inference, including image encoding and autoregressive decoding on an NVIDIA A40 (batch size~1) and scale with the number of
+(99.48\% vs.\ 99.15\%). 
+
+Note that the standalone timings in Table~\ref{tab:ocr-test} measure model inference, including image encoding and autoregressive decoding on an NVIDIA A40 (batch size~1) and scale with the number of
 generated tokens. Fine-tuned Base is slower than pretrained Base (87.4 vs.\ 64.7\,ms)
 because the pretrained model often stops early on motorcycle plates (5.57 vs.\ 7.00
 characters on average). For Small, the opposite happens: fine-tuning removes the long
@@ -596,12 +602,7 @@ Both authors contributed to the experimental design, evaluation methodology, int
 
 \section*{Use of AI}
 
-AI-assisted tools were used for assistance with code modifications, debugging,
-working with the MetaCentrum cluster, scripting result analysis and plots, and
-language refinement of the report. All experiments were executed by the authors,
-and reported metrics were checked against the raw logs and evaluation outputs.
-
-
+AI tools were used to assist with code modifications, debugging, running experiments on the MetaCentrum cluster, result analysis, visualization, and language refinement of the report. All experiments were conducted by the authors.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
