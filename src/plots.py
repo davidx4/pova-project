@@ -1,10 +1,22 @@
-"""Generate vector PDF figures for the POVa report.
+"""
+Generate PDF figures for the POVa project report from saved experiment results.
+
+    yolo      - YOLO11 validation mAP50-95 during training.
+    rt-detr   - RT-DETR validation mAP50-95 during training.
+    trocr     - Training loss, validation exact match and CER.
+    pipeline  - End-to-end error rates by vehicle type and plate layout.
+
+Figures are saved in doc/figures/ by default. Existing figures are updated.
 
 Usage (from the project root):
     python src/plots.py yolo
+    python src/plots.py rt-detr
+    python src/plots.py trocr
     python src/plots.py yolo rt-detr trocr
-    python src/plots.py pipeline --yolo-summary PATH --rtdetr-summary PATH
-    python src/plots.py speed --speed-csv PATH
+
+    python src/plots.py pipeline \
+        --yolo-summary results/pipeline/yolo11m-960+trocr-base-printed_seed83/summary_test.json \
+        --rtdetr-summary results/pipeline/rtdetr-x-960+trocr-base-printed_seed83/summary_test.json
 """
 
 import argparse

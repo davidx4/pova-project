@@ -1,4 +1,22 @@
-"""Compare two ALPR runs. Run from the project root: python src/plot_errors.py"""
+"""
+Compare YOLO11 and RT-DETR pipeline predictions and visualize recognition errors.
+
+Reads predictions_test.csv from both pipelines and loads images from the
+preprocessed dataset or the original ZIP archive. Displays ground-truth
+text, predicted plate crops and OCR predictions side by side.
+
+Outputs:
+    doc/figures/pipeline_errors.pdf          - Selected error examples.
+    results/pipeline/error_analysis/         - All error cases (CSV) and PDF previews.
+
+Usage (from the project root):
+    # Generate previews and automatically select representative errors
+    python src/plot_errors.py
+
+    # Select specific examples using image names from error_cases.csv
+    python src/plot_errors.py --images cars-br_img_000123 cars-me_img_000456
+"""
+
 import argparse
 import csv
 from collections import Counter

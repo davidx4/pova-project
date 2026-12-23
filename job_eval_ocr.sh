@@ -44,9 +44,11 @@ failed=0
 for size in small base; do
     for variant in pretrained finetuned; do
         if [ "$variant" = pretrained ]; then
+            # Use the pretrained model from Hugging Face.
             RUN="trocr-$size-printed_pretrained"
             W="microsoft/trocr-$size-printed"
         else
+            # Use the best checkpoint from the training run.
             RUN="trocr-${size}-printed_seed${SEED}"
             W="$PROJECT/results/ocr/$RUN/best"
             if [ ! -d "$W" ]; then
@@ -56,9 +58,11 @@ for size in small base; do
             fi
         fi
 
+        # Log file for this run and split.
         LOG="$PROJECT/results/ocr/log_${RUN}_${SPLIT}${LOG_SUFFIX}.txt"
         echo "[$(date +%H:%M:%S)] $RUN | $SPLIT"
 
+        # Run the evaluation script and capture output.
         if "$PYTHON" -u "$PROJECT/src/evaluate_ocr.py" \
             --split "$SPLIT" --data-dir "$SCRATCHDIR/ocr" \
             --run-name "$RUN" --weights "$W" --batch-size "$BATCH" --seed "$SEED" "${EXTRA_ARGS[@]}" \

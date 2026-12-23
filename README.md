@@ -1,48 +1,57 @@
 # Car license plate recognition – POVa
 
-## Project structure
+# Project Structure
 
-```text
 project/
 ├── data/
 │   ├── raw/                    # Original RodoSol-ALPR dataset
-│   ├── detection/              # Preprocessed detection dataset
-│   └── ocr/                    # Preprocessed OCR dataset
+│   ├── detection/              # Preprocessed detection dataset and annotations
+│   └── ocr/                    # License plate crops and OCR labels
 │
 ├── src/
 │   ├── config.py               # Shared configuration and hyperparameters
-│   ├── utils.py                # Shared utility functions
+│   ├── utils.py                # Detection and general utility functions
+│   ├── ocr_utils.py            # TrOCR utilities and recognition metrics
 │   ├── preprocess.py           # Detection dataset preparation
-│   ├── train.py                # YOLO and RT-DETR training
-│   ├── evaluate.py             # Detection evaluation
 │   ├── preprocess_ocr.py       # OCR dataset preparation
-│   ├── dataset_ocr.py          # OCR dataset loading
-│   ├── train_ocr.py            # TrOCR training
-│   ├── evaluate_ocr.py         # OCR evaluation
+│   ├── dataset_ocr.py          # OCR dataset loading and augmentation
+│   ├── train.py                # YOLO11 and RT-DETR training
+│   ├── train_ocr.py            # TrOCR fine-tuning
+│   ├── evaluate.py             # Detector evaluation
+│   ├── evaluate_ocr.py         # OCR evaluation on ground-truth crops
 │   ├── evaluate_pipeline.py    # End-to-end ALPR evaluation
-│   ├── plots.py                # Plots for the report
-│   └── plot_errors.py          # Error analysis
+│   ├── plots.py                # Training and evaluation plots
+│   └── plot_errors.py          # Error analysis and visualization
 │
 ├── results/
-│   ├── detection/              # Detection checkpoints and results
-│   ├── ocr/                    # OCR checkpoints and results
-│   └── pipeline/               # End-to-end evaluation results
+│   ├── detection/              # Detector checkpoints, metrics and training logs
+│   ├── ocr/                    # TrOCR checkpoints, metrics and predictions
+│   └── pipeline/               # End-to-end results and error analysis
 │
-├── doc/                        # Project documentation
+├── doc/
+│   ├── figures/                # Report figures and plots
+│   ├── images/                 # Proposal images
+│   ├── references.bib          # Bibliography
+│   ├── proposal.typ            # Project proposal source
+│   ├── proposal.pdf            # Project proposal
+│   ├── report.tex              # Final report source
+│   └── report.pdf              # Final report
 │
-├── .venv/                      # Python environment
+├── job_train.sh                # MetaCentrum detector training job
+├── job_train_ocr.sh            # MetaCentrum TrOCR fine-tuning job
+├── job_eval.sh                 # MetaCentrum detector evaluation job
+├── job_eval_ocr.sh             # MetaCentrum OCR evaluation job
+├── job_eval_pipeline.sh        # MetaCentrum end-to-end evaluation job
+├── eval_list.example.txt       # Example detector evaluation configuration
+├── eval_list.txt               # Detector configurations for evaluation
+├── eval_pipeline.txt           # Detector configurations for pipeline evaluation
+│
+├── .venv/                      # Local Python environment
 ├── .gitignore
-├── requirements.txt
+├── requirements.txt            # Python dependencies
 └── README.md
-```
 
 ## Instalation (Metacentre)
-
-Project copy on Metacentre:
-
-```bash
-rsync -avh --progress src data requirements.txt xlogin00@skirit.metacentrum.cz:~/POVa/project/
-```
 
 Run from the project root directory:
 

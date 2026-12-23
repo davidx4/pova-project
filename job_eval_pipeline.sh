@@ -35,6 +35,8 @@ nvidia-smi --query-gpu=name,memory.total --format=csv
 echo "OCR run: $OCR_RUN"
 
 failed=0
+
+# Read the list of pipeline configurations and evaluate each one.
 while read -r label detector weights imgsz splits || [ -n "$label" ]; do
     case "$label" in ""|\#*) continue;; esac
     case "$weights" in /*) W="$weights";; *) W="$PROJECT/$weights";; esac
@@ -45,10 +47,12 @@ while read -r label detector weights imgsz splits || [ -n "$label" ]; do
     fi
 
     IFS=',' read -ra split_list <<< "$splits"
+    
     for split in "${split_list[@]}"; do
         LOG="$PROJECT/results/pipeline/log_${label}+${OCR_RUN}_${split}.txt"
         echo "[$(date +%H:%M:%S)] $label + $OCR_RUN | $split"
 
+        # Run the evaluation script and capture output.
         if "$PYTHON" -u "$PROJECT/src/evaluate_pipeline.py" \
             --detector "$detector" --detector-weights "$W" --imgsz "$imgsz" \
             --label "$label" --ocr-run "$OCR_RUN" --split "$split" \

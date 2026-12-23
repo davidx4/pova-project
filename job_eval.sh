@@ -40,6 +40,8 @@ echo "Node: $(hostname)"
 nvidia-smi --query-gpu=name,memory.total --format=csv
 
 failed=0
+
+# Read the list of detection configurations and evaluate each one.
 while read -r label detector weights imgsz splits || [ -n "$label" ]; do
     case "$label" in ""|\#*) continue;; esac
     case "$weights" in /*) W="$weights";; *) W="$PROJECT/$weights";; esac
@@ -50,10 +52,12 @@ while read -r label detector weights imgsz splits || [ -n "$label" ]; do
     fi
 
     IFS=',' read -ra split_list <<< "$splits"
+
     for split in "${split_list[@]}"; do
         LOG="$PROJECT/results/detection/log_${label}_${split}.txt"
         echo "[$(date +%H:%M:%S)] $label | $split"
 
+        # Run the evaluation script and capture output.
         if "$PYTHON" -u "$PROJECT/src/evaluate.py" \
             --model "$detector" --weights "$W" --imgsz "$imgsz" \
             --split "$split" --batch-size 1 --data "$SCRATCHDIR/detection/dataset.yaml" \
