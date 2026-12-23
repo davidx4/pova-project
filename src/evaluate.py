@@ -1,4 +1,6 @@
 import argparse
+import json
+from pathlib import Path
 
 from config import (
     DATASET_YAML,
@@ -22,16 +24,22 @@ def main():
     parser.add_argument("--split", choices=["val", "test"], required=True)
     parser.add_argument("--device", default=str(get_device()))
     parser.add_argument("--weights", default=None)
+    parser.add_argument("--data", default=str(DATASET_YAML))
     args = parser.parse_args()
 
     run_name = f"{args.model}_{args.imgsz}_seed{args.seed}"
     run_dir = RESULTS_DIR / "detection" / run_name
 
-    weights = args.weights or run_dir / "weights" / "best.pt"
+    weights = Path(args.weights) if args.weights else run_dir / "weights" / "best.pt"
+    weights = weights.resolve()
+
+    if weights.parent.name == "weights":
+        run_dir = weights.parent.parent
+
     model = load_model(args.model, weights)
 
     metrics = model.val(
-        data=str(DATASET_YAML),
+        data=args.data,
         split=args.split,
         imgsz=args.imgsz,
         batch=args.batch_size,
@@ -39,8 +47,29 @@ def main():
         device=args.device,
         project=str(run_dir),
         name=f"eval_{args.split}",
+        exist_ok=True,
         plots=True,
     )
+
+    results = {
+        "model": args.model,
+        "weights": str(weights),
+        "split": args.split,
+        "imgsz": args.imgsz,
+        "precision": float(metrics.box.mp),
+        "recall": float(metrics.box.mr),
+        "map50": float(metrics.box.map50),
+        "map50_95": float(metrics.box.map),
+        "batch_size": args.batch_size,
+        "inference_ms": float(metrics.speed["inference"]),
+        "detector_ms": float(sum(
+            metrics.speed[key]
+            for key in ("preprocess", "inference", "postprocess")
+        )),
+    }
+
+    output = run_dir / f"eval_{args.split}" / "metrics.json"
+    output.write_text(json.dumps(results, indent=2))
 
     print(f"\nModel: {args.model}")
     print(f"Split: {args.split}")

@@ -5,3 +5,5 @@ data/
 results/
 *.pt
 *.cache
+examples/
+*.zip

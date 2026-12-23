@@ -1,0 +1,2 @@
+yolo11m-960 yolo11m results/detection/yolo11m_960_seed83/weights/best.pt 960 test
+rtdetr-x-960 rtdetr-x results/detection/rtdetr-x_960_seed83/weights/best.pt 960 test
