@@ -5,3 +5,4 @@ data/
 results/
 *.pt
 *.cache
+examples/
